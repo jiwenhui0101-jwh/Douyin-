@@ -835,16 +835,47 @@ object HostFanQueryBridge {
         // Numeric IDs must be checked before the general unique_id pattern,
         // because an all-digit string also matches [A-Za-z0-9._-].
         if (handle.matches(Regex("[0-9]{6,20}"))) {
-            // Prefer matching an official numeric Douyin ID/short_id, then fall back to a numeric UID.
+            // A numeric input can be either a numeric Douyin ID (unique_id/short_id) or a UID.
+            // Resolve an exact account-handle match first; never treat a Douyin ID as target_uid.
             val legacy = runCatching { fetchLegacyProfile("unique_id", handle) }.getOrNull()
             if (legacy != null) {
-                val matched = legacy.optString("unique_id") == handle || legacy.optString("short_id") == handle
+                val legacyIds = listOf(
+                    legacy.optString("unique_id"),
+                    legacy.optString("short_id"),
+                    legacy.optString("display_id")
+                )
+                val matchedId = legacyIds.firstOrNull { it.trim().equals(handle, true) }
                 val uid = firstNonBlank(legacy.optString("uid"), legacy.optString("id_str"), legacy.optString("id"))
-                if (matched && uid.isDigitsOnly()) {
-                    return UserIdentity(uid, legacy.optString("nickname"), legacy.optString("unique_id"), legacy.optString("sec_uid"))
+                if (matchedId != null && uid.isDigitsOnly()) {
+                    recordDiagnostic("identity_resolved", "source=legacy_numeric_handle uid_digits=\${uid.length}")
+                    return UserIdentity(
+                        uid,
+                        legacy.optString("nickname"),
+                        firstNonBlank(legacy.optString("unique_id"), matchedId),
+                        legacy.optString("sec_uid")
+                    )
                 }
             }
-            return identityByUid(handle, token)
+
+            recordDiagnostic("identity_numeric_search", "source=in_app_exact_search started=true")
+            val searched = runCatching { searchExactHandle(handle, loader) }
+                .onSuccess {
+                    recordDiagnostic("identity_resolved", "source=in_app_numeric_handle_search uid_digits=\${it.uid.length}")
+                }
+                .onFailure {
+                    recordDiagnostic("identity_numeric_search", "exact_match=false error=\${it.javaClass.simpleName}")
+                }
+                .getOrNull()
+            if (searched != null) return searched
+
+            // Only use the number as a UID after exact numeric Douyin-ID lookup found no match.
+            recordDiagnostic("identity_numeric_fallback", "source=uid_lookup")
+            return runCatching { identityByUid(handle, token) }.getOrElse { error ->
+                recordDiagnostic("identity_uid_lookup", "matched=false error=\${error.javaClass.simpleName}")
+                throw IllegalArgumentException(
+                    "这个数字没有匹配到精确的抖音号，也没有作为 UID 查询成功。请核对号码，或粘贴对方的抖音主页分享链接。"
+                )
+            }
         }
 
         if (handle.matches(Regex("[A-Za-z0-9._-]{4,30}"))) {
@@ -905,13 +936,31 @@ object HostFanQueryBridge {
     private fun searchExactHandle(handle: String, loader: ClassLoader): UserIdentity {
         val root = searchUsers(handle, loader)
         val users = root.optJSONArray("users") ?: JSONArray()
+        val matches = mutableListOf<UserIdentity>()
         for (i in 0 until users.length()) {
             val user = users.optJSONObject(i) ?: continue
-            val uniqueId = firstNonBlank(user.optString("unique_id"), user.optString("display_id"))
-            if (!uniqueId.equals(handle, true)) continue
+            val identifiers = listOf(
+                user.optString("unique_id"),
+                user.optString("short_id"),
+                user.optString("display_id")
+            ).map { it.trim() }
+            val matchedId = identifiers.firstOrNull { it.equals(handle, true) } ?: continue
             val uid = firstNonBlank(user.optString("uid"), user.optString("id_str"), user.optString("id"))
             if (!uid.isDigitsOnly()) continue
-            return UserIdentity(uid, user.optString("nickname"), uniqueId, user.optString("sec_uid"))
+            matches.add(
+                UserIdentity(
+                    uid,
+                    user.optString("nickname"),
+                    firstNonBlank(user.optString("unique_id"), matchedId),
+                    user.optString("sec_uid")
+                )
+            )
+        }
+
+        val distinctMatches = matches.distinctBy { it.uid }
+        if (distinctMatches.size == 1) return distinctMatches.single()
+        if (distinctMatches.size > 1) {
+            throw IllegalArgumentException("这个数字匹配到多个账号，无法安全确定目标。请粘贴对方的抖音主页分享链接。")
         }
         throw IllegalArgumentException("抖音搜索没有找到抖音号完全匹配的账号。请检查抖音号是否正确，或改粘贴主页分享链接。")
     }
