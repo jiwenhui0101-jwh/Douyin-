@@ -1,6 +1,9 @@
 package com.jiwenhui.aibofanquery
 
 import android.os.Bundle
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
@@ -104,6 +107,7 @@ private fun FanQueryScreen() {
     var error by remember { mutableStateOf("") }
     var info by remember { mutableStateOf("") }
     var result by remember { mutableStateOf<FanQueryResult?>(null) }
+    var diagnostics by remember { mutableStateOf(DiagnosticLog.read(context)) }
 
     Column(
         modifier = Modifier
@@ -181,6 +185,7 @@ private fun FanQueryScreen() {
                         if (input.isBlank()) {
                             error = "请先输入要查询的抖音用户。"
                         } else {
+                            DiagnosticLog.add(context, "ui", "query_clicked input_type=${DiagnosticLog.classifyInput(input)}")
                             busy = true
                             scope.launch {
                                 try {
@@ -191,7 +196,9 @@ private fun FanQueryScreen() {
                                     connectionStatus = "已连接抖音，查询完成。"
                                 } catch (e: Exception) {
                                     error = e.message ?: "查询失败，请检查抖音连接状态。"
+                                    DiagnosticLog.add(context, "ui", "query_failed ${e.javaClass.simpleName}: ${e.message.orEmpty()}")
                                 } finally {
+                                    diagnostics = DiagnosticLog.read(context)
                                     busy = false
                                 }
                             }
@@ -251,6 +258,7 @@ private fun FanQueryScreen() {
                 )
                 Button(
                     onClick = {
+                        DiagnosticLog.add(context, "ui", "connect_check_clicked")
                         busy = true
                         error = ""
                         scope.launch {
@@ -262,7 +270,9 @@ private fun FanQueryScreen() {
                             } catch (e: Exception) {
                                 connectionStatus = "尚未连接"
                                 error = e.message ?: "连接抖音失败。"
+                                DiagnosticLog.add(context, "ui", "connect_check_failed ${e.javaClass.simpleName}: ${e.message.orEmpty()}")
                             } finally {
+                                diagnostics = DiagnosticLog.read(context)
                                 busy = false
                             }
                         }
@@ -273,7 +283,7 @@ private fun FanQueryScreen() {
                 ) {
                     androidx.compose.material3.Icon(Icons.Default.Refresh, contentDescription = null)
                     Spacer(Modifier.width(6.dp))
-                    Text("连接 / 刷新抖音登录态")
+                    Text("连接检测 / 刷新登录态")
                 }
                 Text(
                     connectionStatus,
@@ -281,11 +291,41 @@ private fun FanQueryScreen() {
                     fontSize = 12.sp
                 )
                 Text(
-                    "首次连接：先在 LSPosed 启用模块并重启抖音，再打开抖音内的粉丝团或灯牌页面，最后回到这里刷新连接。",
+                    "使用顺序：先确保抖音已登录并在后台运行，再回到这里点击检测。如果显示“桥接已连接但未捕获登录态”，再去抖音打开旭旭宝宝直播间的粉丝团/灯牌页面，然后回来刷新。",
                     color = SoftText,
                     fontSize = 11.sp,
                     lineHeight = 16.sp
                 )
+                OutlinedButton(
+                    onClick = {
+                        val logText = DiagnosticLog.read(context).ifBlank { "暂无诊断记录，请先点击连接检测或执行一次查询。" }
+                        val clipboard = context.getSystemService(ClipboardManager::class.java)
+                        if (clipboard != null) {
+                            clipboard.setPrimaryClip(ClipData.newPlainText("爱播粉丝团查询诊断日志", logText))
+                            Toast.makeText(context, "诊断日志已复制，可以粘贴发给我。", Toast.LENGTH_SHORT).show()
+                        } else {
+                            Toast.makeText(context, "系统剪贴板不可用。", Toast.LENGTH_SHORT).show()
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    androidx.compose.material3.Icon(Icons.Default.ContentPaste, contentDescription = null)
+                    Spacer(Modifier.width(6.dp))
+                    Text("复制诊断日志")
+                }
+                if (diagnostics.isNotBlank()) {
+                    Text(
+                        "最近诊断记录（复制按钮会复制完整日志）：",
+                        color = SoftText,
+                        fontSize = 11.sp
+                    )
+                    Text(
+                        diagnostics.lines().takeLast(5).joinToString("\n"),
+                        color = Color(0xFF8993A9),
+                        fontSize = 9.sp,
+                        lineHeight = 12.sp
+                    )
+                }
             }
         }
 
@@ -302,7 +342,7 @@ private fun FanQueryScreen() {
         }
 
         Text(
-            "Aibo Fan Query 0.2.0 · Root + LSPosed · Android 8.0+",
+            "Aibo Fan Query 0.2.1 · Root + LSPosed · Android 8.0+",
             color = Color(0xFF70798D),
             fontSize = 11.sp,
             modifier = Modifier.align(Alignment.CenterHorizontally).padding(vertical = 4.dp)
