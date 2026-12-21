@@ -28,6 +28,7 @@ jobs:
           # Overlay the latest owner-controlled appearance settings sources.
           cp appearance-patch/AiboAppearance.java LicenseGate/app/src/main/java/com/jiwenhui/audiencecounter/AiboAppearance.java
           cp appearance-patch/AppearanceSettingsActivity.java LicenseGate/app/src/main/java/com/jiwenhui/audiencecounter/AppearanceSettingsActivity.java
+          cp appearance-patch/patch_appearance_smali.py tools/patch_appearance_smali.py
           # Verify that injected DEX files are archived at the APK root.
           grep -F 'zip -q -0 "$WORK/audience-unsigned.apk" *.dex' tools/build_licensed_apk.sh
           python3 - <<'PY'
