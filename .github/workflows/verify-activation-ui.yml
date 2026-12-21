@@ -6,6 +6,8 @@ on:
     branches: [main]
     paths:
       - 'license-patch/**'
+      - 'appearance-patch/**'
+      - 'overlay-patch/**'
       - 'offline-license-project.part*.b64'
       - '.github/workflows/verify-activation-ui.yml'
 
@@ -27,6 +29,8 @@ jobs:
           cp appearance-patch/AiboAppearance.java LicenseGate/app/src/main/java/com/jiwenhui/audiencecounter/AiboAppearance.java
           cp appearance-patch/AppearanceSettingsActivity.java LicenseGate/app/src/main/java/com/jiwenhui/audiencecounter/AppearanceSettingsActivity.java
           cp license-patch/LicenseActivity.java LicenseGate/app/src/main/java/com/jiwenhui/audiencecounter/LicenseActivity.java
+          cp overlay-patch/AiboOverlayPositioning.java LicenseGate/app/src/main/java/com/jiwenhui/audiencecounter/AiboOverlayPositioning.java
+          cp overlay-patch/AiboViewerCountAccessibilityService.java LicenseGate/app/src/main/java/com/jiwenhui/audiencecounter/AiboViewerCountAccessibilityService.java
           grep -F 'setTitle("激活码不正确")' LicenseGate/app/src/main/java/com/jiwenhui/audiencecounter/LicenseActivity.java
           grep -F 'showActivationError(error)' LicenseGate/app/src/main/java/com/jiwenhui/audiencecounter/LicenseActivity.java
 
