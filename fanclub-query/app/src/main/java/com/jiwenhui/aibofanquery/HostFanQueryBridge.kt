@@ -1,5 +1,6 @@
 package com.jiwenhui.aibofanquery
 
+import android.app.BroadcastOptions
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -324,7 +325,7 @@ object HostFanQueryBridge {
                     JSONObject().put("ok", false).put("error", t.message ?: "本机广播桥接请求失败")
                 }
 
-                context.sendBroadcast(
+                sendAiboReply(context,
                     Intent(ACTION_RESULT)
                         .setPackage(AIBO_PACKAGE)
                         .putExtra("request_id", requestId)
@@ -336,13 +337,26 @@ object HostFanQueryBridge {
         }.onFailure {
             recordFailure("broadcast_dispatch", it)
             val response = JSONObject().put("ok", false).put("error", "抖音进程无法调度广播查询任务。")
-            context.sendBroadcast(
+            sendAiboReply(context,
                 Intent(ACTION_RESULT)
                     .setPackage(AIBO_PACKAGE)
                     .putExtra("request_id", requestId)
                     .putExtra("pair_secret", secret)
                     .putExtra("payload", response.toString())
             )
+        }
+    }
+
+    /** Deliver the IPC reply without cached-process broadcast deferral on Android 14+. */
+    private fun sendAiboReply(context: Context, intent: Intent) {
+        if (Build.VERSION.SDK_INT >= 34) {
+            val options = BroadcastOptions.makeBasic()
+                .setDeferralPolicy(BroadcastOptions.DEFERRAL_POLICY_NONE)
+            context.sendBroadcast(intent, null, options.toBundle())
+            recordDiagnostic("broadcast_reply_policy", "deferral=none api=${Build.VERSION.SDK_INT}")
+        } else {
+            context.sendBroadcast(intent)
+            recordDiagnostic("broadcast_reply_policy", "deferral=platform_default api=${Build.VERSION.SDK_INT}")
         }
     }
 
