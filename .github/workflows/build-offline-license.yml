@@ -24,6 +24,7 @@ jobs:
           cp license-patch/LicenseActivity.java LicenseGate/app/src/main/java/com/jiwenhui/audiencecounter/LicenseActivity.java
           cp overlay-patch/AiboOverlayPositioning.java LicenseGate/app/src/main/java/com/jiwenhui/audiencecounter/AiboOverlayPositioning.java
           cp overlay-patch/AiboViewerCountAccessibilityService.java LicenseGate/app/src/main/java/com/jiwenhui/audiencecounter/AiboViewerCountAccessibilityService.java
+          cat overlay-patch/proguard-rules.pro >> LicenseGate/app/proguard-rules.pro
           cp appearance-patch/patch_appearance_smali.py tools/patch_appearance_smali.py
           cp ci/build_licensed_apk.sh tools/build_licensed_apk.sh
           chmod +x tools/build_licensed_apk.sh
