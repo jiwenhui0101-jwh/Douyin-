@@ -1,1 +1,1 @@
-Trigger another inspection run: include MainActivity and FloatingIsland smali as well as Java sources.
+Trigger smali inspection again with corrected find syntax.
