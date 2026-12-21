@@ -43,10 +43,8 @@ public final class AiboOverlayPositioning {
         if (island == null) return;
         Object current = islandRef.get();
         if (current == null || current == island) islandRef = new WeakReference<>(island);
+        // Do not reset a manually dragged island on every live count refresh.
         styleIsland(island);
-        if (!isAccessibilityEnabled(contextOf(island))) {
-            applyFallback(island);
-        }
     }
 
     public static void onIslandHidden(Object island) {
