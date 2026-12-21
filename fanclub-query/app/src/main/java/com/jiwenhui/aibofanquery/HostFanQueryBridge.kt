@@ -319,16 +319,20 @@ object HostFanQueryBridge {
                 recordDiagnostic("query_requested", "input_type=${classifyInput(message.optString("input"))}")
                 if (token.isBlank()) {
                     recordDiagnostic("query_blocked", "reason=no_captured_login_token")
-                    JSONObject().put("ok", false).put(
-                        "error",
-                        "桥接已连接，但尚未捕获登录态。保持抖音登录，打开一次旭旭宝宝直播间的粉丝团/灯牌页面，再回到这里刷新连接。"
-                    )
+                    JSONObject()
+                        .put("ok", false)
+                        .put("error", "桥接已连接，但尚未捕获登录态。保持抖音登录，打开一次旭旭宝宝直播间的粉丝团/灯牌页面，再回到这里刷新连接。")
+                        .put("diag", diagnosticsJson())
                 } else {
                     try {
                         queryFanClub(message.optString("input"), token)
+                            .put("diag", diagnosticsJson())
                     } catch (t: Throwable) {
                         recordFailure("fanclub_query", t)
-                        JSONObject().put("ok", false).put("error", t.message ?: t.javaClass.simpleName)
+                        JSONObject()
+                            .put("ok", false)
+                            .put("error", t.message ?: t.javaClass.simpleName)
+                            .put("diag", diagnosticsJson())
                     }
                 }
             }
