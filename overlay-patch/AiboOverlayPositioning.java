@@ -11,6 +11,7 @@ import android.provider.Settings;
 import android.util.DisplayMetrics;
 import android.view.Gravity;
 import android.view.View;
+import android.view.ViewGroup;
 import android.view.WindowManager;
 import android.widget.LinearLayout;
 import android.widget.TextView;
@@ -99,7 +100,7 @@ public final class AiboOverlayPositioning {
             if (!TAG.equals(root.getTag())) {
                 root.removeAllViews();
                 LinearLayout.LayoutParams child = new LinearLayout.LayoutParams(
-                        View.LayoutParams.MATCH_PARENT, View.LayoutParams.MATCH_PARENT);
+                        ViewGroup.LayoutParams.MATCH_PARENT, View.LayoutParams.MATCH_PARENT);
                 root.addView(count, child);
                 root.setTag(TAG);
             }
