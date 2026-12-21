@@ -1,4 +1,4 @@
-name: Build Aibo Xuxu Baobao Fan Query APK (0.2.12 Translucent Background IPC + 0.2.8 UID)
+name: Build Aibo Xuxu Baobao Fan Query APK (0.2.13 0.2.10 Base + 0.2.8 UID)
 
 on:
   workflow_dispatch:
@@ -71,7 +71,7 @@ jobs:
           chmod 600 "$KEYSTORE"
           APKSIGNER="$ANDROID_HOME/build-tools/35.0.0/apksigner"
           INPUT="fanclub-query/app/build/outputs/apk/release/app-release-unsigned.apk"
-          OUTPUT="dist/Aibo-FanClub-Query-0.2.12-Translucent-Background-IPC.apk"
+          OUTPUT="dist/Aibo-FanClub-Query-0.2.13-0210-Base-028-UID.apk"
           "$APKSIGNER" sign \
             --ks "$KEYSTORE" \
             --ks-key-alias "$ANDROID_KEY_ALIAS" \
@@ -80,14 +80,14 @@ jobs:
             --out "$OUTPUT" "$INPUT"
           "$APKSIGNER" verify --verbose --print-certs "$OUTPUT" > "$RUNNER_TEMP/apk-cert.txt"
           grep -iF "f048c8033d225722bf1a841427d2a42f792861f30de68b96e80db58268fbd425" "$RUNNER_TEMP/apk-cert.txt"
-          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$OUTPUT" | grep -F "package: name='com.jiwenhui.aibofanquery' versionCode='14' versionName='0.2.12'"
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$OUTPUT" | grep -F "package: name='com.jiwenhui.aibofanquery' versionCode='15' versionName='0.2.13'"
           sha256sum "$OUTPUT" > dist/SHA256SUMS.txt
           rm -f "$KEYSTORE"
 
       - name: Upload installable APK
         uses: actions/upload-artifact@v4
         with:
-          name: Aibo-FanClub-Query-0.2.12-Translucent-Background-IPC-APK
+          name: Aibo-FanClub-Query-0.2.13-0210-Base-028-UID-APK
           path: dist/*
           if-no-files-found: error
           retention-days: 30
