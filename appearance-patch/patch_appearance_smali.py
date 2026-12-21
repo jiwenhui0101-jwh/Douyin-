@@ -21,13 +21,13 @@ create_marker = "invoke-virtual {v1, v2}, Lcom/jiwenhui/audiencecounter/MainActi
 if "AiboAppearance;->installSettingsEntry" not in main:
     if create_marker not in main:
         raise SystemExit("could not locate MainActivity.setContentView call")
-    main = main.replace(create_marker, create_marker + "\n\n    invoke-static {p0}, Lcom/jiwenhui/audiencecounter/AiboAppearance;->installSettingsEntry(Landroid/app/Activity;)V\n    invoke-static {p0}, Lcom/jiwenhui/audiencecounter/AiboAppearance;->applySavedBackground(Landroid/app/Activity;)V", 1)
+    main = main.replace(create_marker, create_marker + "\n\n    invoke-static/range {p0 .. p0}, Lcom/jiwenhui/audiencecounter/AiboAppearance;->installSettingsEntry(Landroid/app/Activity;)V\n    invoke-static/range {p0 .. p0}, Lcom/jiwenhui/audiencecounter/AiboAppearance;->applySavedBackground(Landroid/app/Activity;)V", 1)
 
 resume_marker = "invoke-super {p0}, Landroid/app/Activity;->onResume()V"
 if "AiboAppearance;->applyCurrentFloatingAlpha" not in main:
     if resume_marker not in main:
         raise SystemExit("could not locate MainActivity.onResume super call")
-    main = main.replace(resume_marker, resume_marker + "\n    invoke-static {p0}, Lcom/jiwenhui/audiencecounter/AiboAppearance;->applySavedBackground(Landroid/app/Activity;)V\n    invoke-static {p0}, Lcom/jiwenhui/audiencecounter/AiboAppearance;->applyCurrentFloatingAlpha(Landroid/app/Activity;)V", 1)
+    main = main.replace(resume_marker, resume_marker + "\n    invoke-static/range {p0 .. p0}, Lcom/jiwenhui/audiencecounter/AiboAppearance;->applySavedBackground(Landroid/app/Activity;)V\n    invoke-static/range {p0 .. p0}, Lcom/jiwenhui/audiencecounter/AiboAppearance;->applyCurrentFloatingAlpha(Landroid/app/Activity;)V", 1)
 main_path.write_text(main, encoding="utf-8")
 
 floating_path = find_smali("FloatingIsland")
@@ -41,7 +41,7 @@ if end < 0:
     raise SystemExit("unterminated FloatingIsland.show(String)")
 block = floating[start:end]
 if "AiboAppearance;->applyFloatingIslandAlpha" not in block:
-    injection = "    invoke-static {p0}, Lcom/jiwenhui/audiencecounter/AiboAppearance;->applyFloatingIslandAlpha(Ljava/lang/Object;)V\n\n"
+    injection = "    invoke-static/range {p0 .. p0}, Lcom/jiwenhui/audiencecounter/AiboAppearance;->applyFloatingIslandAlpha(Ljava/lang/Object;)V\n\n"
     latest_marker = "iput-object p1, p0, Lcom/jiwenhui/audiencecounter/FloatingIsland;->latestCount:Ljava/lang/String;"
     if latest_marker not in block:
         raise SystemExit("could not locate FloatingIsland.latestCount assignment")
