@@ -36,9 +36,11 @@ jobs:
           p = Path('tools/build_licensed_apk.sh')
           lines = p.read_text().splitlines()
           needle = 'python3 "$ROOT/tools/patch_manifest.py" "$DECODED"'
-          extra = 'python3 "$ROOT/ci/update_apktool_version.py" "$DECODED"'
+          metadata = 'python3 "$ROOT/ci/update_apktool_version.py" "$DECODED"'
+          force_version = 'python3 "$ROOT/ci/set_client_version.py" "$DECODED"'
           if needle not in lines: raise SystemExit('manifest patch call not found')
-          if extra not in lines: lines.insert(lines.index(needle) + 1, extra)
+          if metadata not in lines: lines.insert(lines.index(needle) + 1, metadata)
+          if force_version not in lines: lines.insert(lines.index(metadata) + 1, force_version)
           p.write_text(chr(10).join(lines) + chr(10))
           PY
       - uses: actions/setup-java@v4
