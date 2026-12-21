@@ -847,7 +847,7 @@ object HostFanQueryBridge {
                 val matchedId = legacyIds.firstOrNull { it.trim().equals(handle, true) }
                 val uid = firstNonBlank(legacy.optString("uid"), legacy.optString("id_str"), legacy.optString("id"))
                 if (matchedId != null && uid.isDigitsOnly()) {
-                    recordDiagnostic("identity_resolved", "source=legacy_numeric_handle uid_digits=\${uid.length}")
+                    recordDiagnostic("identity_resolved", "source=legacy_numeric_handle uid_digits=${uid.length}")
                     return UserIdentity(
                         uid,
                         legacy.optString("nickname"),
@@ -860,10 +860,10 @@ object HostFanQueryBridge {
             recordDiagnostic("identity_numeric_search", "source=in_app_exact_search started=true")
             val searched = runCatching { searchExactHandle(handle, loader) }
                 .onSuccess {
-                    recordDiagnostic("identity_resolved", "source=in_app_numeric_handle_search uid_digits=\${it.uid.length}")
+                    recordDiagnostic("identity_resolved", "source=in_app_numeric_handle_search uid_digits=${it.uid.length}")
                 }
                 .onFailure {
-                    recordDiagnostic("identity_numeric_search", "exact_match=false error=\${it.javaClass.simpleName}")
+                    recordDiagnostic("identity_numeric_search", "exact_match=false error=${it.javaClass.simpleName}")
                 }
                 .getOrNull()
             if (searched != null) return searched
@@ -871,7 +871,7 @@ object HostFanQueryBridge {
             // Only use the number as a UID after exact numeric Douyin-ID lookup found no match.
             recordDiagnostic("identity_numeric_fallback", "source=uid_lookup")
             return runCatching { identityByUid(handle, token) }.getOrElse { error ->
-                recordDiagnostic("identity_uid_lookup", "matched=false error=\${error.javaClass.simpleName}")
+                recordDiagnostic("identity_uid_lookup", "matched=false error=${error.javaClass.simpleName}")
                 throw IllegalArgumentException(
                     "这个数字没有匹配到精确的抖音号，也没有作为 UID 查询成功。请核对号码，或粘贴对方的抖音主页分享链接。"
                 )
