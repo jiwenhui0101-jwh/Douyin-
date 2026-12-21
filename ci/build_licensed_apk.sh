@@ -29,6 +29,8 @@ KS="$WORK/release.keystore"
 trap 'rm -f "$KS"' EXIT
 # Normalize pasted line breaks/spaces, then validate without ever printing the secret.
 KEYSTORE_B64_CLEAN="$(printf '%s' "$ANDROID_KEYSTORE_BASE64" | tr -d '[:space:]')"
+STORE_PASS="$(printf '%s' "$ANDROID_KEYSTORE_PASSWORD" | tr -d '[:space:]')"
+KEY_PASS="$(printf '%s' "$ANDROID_KEY_PASSWORD" | tr -d '[:space:]')"
 if [[ ! "$KEYSTORE_B64_CLEAN" =~ ^[A-Za-z0-9+/]*={0,2}$ ]] || (( ${#KEYSTORE_B64_CLEAN} % 4 != 0 )); then
   echo "ERROR: ANDROID_KEYSTORE_BASE64 is incomplete or contains non-Base64 characters. Re-copy the entire value into that GitHub secret." >&2
   exit 8
@@ -43,11 +45,11 @@ if [[ ! -s "$KS" ]]; then
   echo "ERROR: decoded signing keystore is empty." >&2
   exit 8
 fi
-if ! keytool -list -keystore "$KS" -storepass "$ANDROID_KEYSTORE_PASSWORD" >/dev/null 2>&1; then
+if ! keytool -list -keystore "$KS" -storepass "$STORE_PASS" >/dev/null 2>&1; then
   echo "ERROR: ANDROID_KEYSTORE_PASSWORD is incorrect for the decoded keystore. Re-copy the SECOND Value from the signing kit." >&2
   exit 8
 fi
-if ! keytool -list -keystore "$KS" -storepass "$ANDROID_KEYSTORE_PASSWORD" -alias "$ANDROID_KEY_ALIAS" >/dev/null 2>&1; then
+if ! keytool -list -keystore "$KS" -storepass "$STORE_PASS" -alias "$ANDROID_KEY_ALIAS" >/dev/null 2>&1; then
   echo "ERROR: ANDROID_KEY_ALIAS was not found in the decoded keystore." >&2
   exit 8
 fi
@@ -93,7 +95,7 @@ SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-$HOME/Android/Sdk}}"
 BUILD_TOOLS="$SDK_ROOT/build-tools/35.0.0"
 "$BUILD_TOOLS/zipalign" -f -p 4 "$WORK/audience-unsigned.apk" "$WORK/audience-aligned.apk"
 "$BUILD_TOOLS/apksigner" sign --ks "$KS" --ks-key-alias "$ANDROID_KEY_ALIAS" \
-  --ks-pass "pass:$ANDROID_KEYSTORE_PASSWORD" --key-pass "pass:$ANDROID_KEY_PASSWORD" \
+  --ks-pass "pass:$STORE_PASS" --key-pass "pass:$KEY_PASS" \
   --out "$DIST/$APK_NAME" "$WORK/audience-aligned.apk"
 
 VERIFY_OUTPUT="$("$BUILD_TOOLS/apksigner" verify --verbose --print-certs "$DIST/$APK_NAME")"
