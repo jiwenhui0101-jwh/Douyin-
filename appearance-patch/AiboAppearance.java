@@ -150,13 +150,10 @@ public final class AiboAppearance {
         }
     }
 
-    /** Immediately updates an already-visible floating window when MainActivity resumes. */
-    public static void applyCurrentFloatingAlpha(Activity activity) {
+    /** Applies the stored alpha to a FloatingIsland without modifying its register layout. */
+    public static void applyFloatingIslandAlpha(Object island) {
+        if (island == null) return;
         try {
-            java.lang.reflect.Field islandField = activity.getClass().getDeclaredField("floatingIsland");
-            islandField.setAccessible(true);
-            Object island = islandField.get(activity);
-            if (island == null) return;
             Class<?> type = island.getClass();
             java.lang.reflect.Field contextField = type.getDeclaredField("context");
             java.lang.reflect.Field managerField = type.getDeclaredField("windowManager");
@@ -171,6 +168,15 @@ public final class AiboAppearance {
             View root = (View) rootField.get(island);
             WindowManager.LayoutParams params = (WindowManager.LayoutParams) paramsField.get(island);
             applyFloatingWindowAlpha(context, manager, root, params);
+        } catch (Exception ignored) { }
+    }
+
+    /** Immediately updates an already-visible floating window when MainActivity resumes. */
+    public static void applyCurrentFloatingAlpha(Activity activity) {
+        try {
+            java.lang.reflect.Field islandField = activity.getClass().getDeclaredField("floatingIsland");
+            islandField.setAccessible(true);
+            applyFloatingIslandAlpha(islandField.get(activity));
         } catch (Exception ignored) { }
     }
 
