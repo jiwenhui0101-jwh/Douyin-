@@ -52,6 +52,7 @@ object LocalDouyinBridge {
         val receiverReady = diag.optBoolean("pairReceiverReady")
         val server = diag.optString("serverStatus", "unknown")
         val tokenHook = diag.optString("tokenHookStatus", "unknown")
+        val byteDanceHook = diag.optString("byteDanceRetrofitHookStatus", "not_attempted")
         val captureActive = diag.optBoolean("captureEnabled")
         val requests = diag.optLong("observedRequestCount")
         val domainRequests = diag.optLong("douyinDomainRequestCount")
@@ -73,8 +74,10 @@ object LocalDouyinBridge {
                 "本机桥接正常，但 OkHttp 请求 Hook 未安装成功（$tokenHook）；当前不能捕获登录态。"
             !captureActive ->
                 "OkHttp Hook 已安装，但本次授权监听尚未开启；请重新点击连接检测。"
+            requests == 0L && byteDanceHook.startsWith("installed") ->
+                "OkHttp Hook 暂无请求，但字节自研 Retrofit/TTNet Hook 已安装；请在抖音里实际刷新个人主页或粉丝牌页面后再检测。"
             requests == 0L ->
-                "Hook 已安装且监听已开启，但没有观察到 OkHttp 请求；可能抖音当前网络请求没有经过此 OkHttp Hook。请复制日志。"
+                "Hook 已安装但尚未观察到网络请求；OkHttp 状态：$tokenHook；字节自研网络 Hook：$byteDanceHook。请复制日志。"
             domainRequests == 0L ->
                 "已观察到 $requests 个 OkHttp 请求，但没有命中抖音/字节系域名；请复制日志核对当前网络栈。"
             authHeaders == 0L ->
@@ -180,7 +183,7 @@ object LocalDouyinBridge {
         DiagnosticLog.add(
             context,
             "module",
-            "process=${diag.optString("processName", "unknown")} sdk=${diag.optInt("androidSdk", -1)} package_ready=${diag.optBoolean("packageReady")} attach_hook=${diag.optBoolean("attachHookInstalled")} attach_seen=${diag.optBoolean("attachInvoked")} server=${diag.optString("serverStatus", "unknown")} pair_receiver=${diag.optBoolean("pairReceiverReady")} token_hook=${diag.optString("tokenHookStatus", "unknown")} capture_active=${diag.optBoolean("captureEnabled")} token_ready=${diag.optBoolean("tokenReady")} token_age_s=${diag.opt("tokenAgeSeconds")} okhttp_requests=${diag.optLong("observedRequestCount")} douyin_domain_requests=${diag.optLong("douyinDomainRequestCount")} auth_header_requests=${diag.optLong("requestWithAuthHeaderCount")} ipc_requests=${diag.optLong("ipcRequestCount")} token_captures=${diag.optInt("tokenCaptureCount")} last_capture=${diag.optString("lastCaptureResult", "unknown")} last_source=${diag.optString("lastCaptureSource", "none")} last_request=${diag.optString("lastObservedRequest", "none")}"
+            "process=${diag.optString("processName", "unknown")} sdk=${diag.optInt("androidSdk", -1)} package_ready=${diag.optBoolean("packageReady")} attach_hook=${diag.optBoolean("attachHookInstalled")} attach_seen=${diag.optBoolean("attachInvoked")} server=${diag.optString("serverStatus", "unknown")} pair_receiver=${diag.optBoolean("pairReceiverReady")} token_hook=${diag.optString("tokenHookStatus", "unknown")} bytedance_retrofit_hook=${diag.optString("byteDanceRetrofitHookStatus", "not_attempted")} capture_active=${diag.optBoolean("captureEnabled")} token_ready=${diag.optBoolean("tokenReady")} token_age_s=${diag.opt("tokenAgeSeconds")} okhttp_requests=${diag.optLong("observedRequestCount")} douyin_domain_requests=${diag.optLong("douyinDomainRequestCount")} auth_header_requests=${diag.optLong("requestWithAuthHeaderCount")} ipc_requests=${diag.optLong("ipcRequestCount")} token_captures=${diag.optInt("tokenCaptureCount")} last_capture=${diag.optString("lastCaptureResult", "unknown")} last_source=${diag.optString("lastCaptureSource", "none")} last_request=${diag.optString("lastObservedRequest", "none")}"
         )
         val lastError = diag.optString("lastError")
         if (lastError.isNotBlank()) DiagnosticLog.add(context, "module_error", lastError)

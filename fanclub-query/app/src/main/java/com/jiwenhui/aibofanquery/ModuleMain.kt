@@ -16,6 +16,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 class ModuleMain : XposedModule() {
     private val attached = AtomicBoolean(false)
     private val tokenHooked = AtomicBoolean(false)
+    private val byteDanceRetrofitHooked = AtomicBoolean(false)
     @Volatile private var processName: String = ""
 
     override fun onModuleLoaded(param: ModuleLoadedParam) {
@@ -37,6 +38,7 @@ class ModuleMain : XposedModule() {
         HostFanQueryBridge.recordDiagnostic("package_scope", "douyin_main_process=true")
         hookApplicationAttach(loader)
         hookOkHttpRequestBuild(loader)
+        hookByteDanceRetrofit(loader)
     }
 
     private fun hookApplicationAttach(loader: ClassLoader) {
@@ -121,4 +123,64 @@ class ModuleMain : XposedModule() {
             HostFanQueryBridge.recordFailure("install_okhttp_request_hook", it)
         }
     }
+
+    /**
+     * Observe requests at ByteDance Retrofit's final call-server interceptor.
+     * This covers the app's custom Retrofit/TTNet path when plain OkHttp Builder hooks see nothing.
+     */
+    private fun hookByteDanceRetrofit(loader: ClassLoader) {
+        if (!byteDanceRetrofitHooked.compareAndSet(false, true)) return
+        val className = "com.bytedance.retrofit2.CallServerInterceptor"
+        val interceptorClass = runCatching {
+            Class.forName(className, false, loader)
+        }.getOrElse {
+            HostFanQueryBridge.recordByteDanceRetrofitHookStatus("class_not_found:${it.javaClass.simpleName}")
+            HostFanQueryBridge.recordFailure("load_bytedance_retrofit_interceptor", it)
+            return
+        }
+        val methods = interceptorClass.declaredMethods.filter {
+            it.name == "intercept" && it.parameterCount == 1
+        }
+        if (methods.isEmpty()) {
+            HostFanQueryBridge.recordByteDanceRetrofitHookStatus("intercept_method_not_found")
+            return
+        }
+        var installed = 0
+        methods.forEach { method ->
+            runCatching {
+                hook(method).intercept { hookChain ->
+                    val callChain = hookChain.getArg(0)
+                    val request = runCatching {
+                        callChain?.javaClass?.methods
+                            ?.firstOrNull { it.name == "request" && it.parameterCount == 0 }
+                            ?.invoke(callChain)
+                    }.getOrNull()
+                    if (request != null) {
+                        runCatching { HostFanQueryBridge.observeByteDanceRequest(request) }
+                            .onFailure {
+                                HostFanQueryBridge.recordFailure("observe_bytedance_retrofit_request", it)
+                            }
+                    } else {
+                        HostFanQueryBridge.recordDiagnostic(
+                            "bytedance_retrofit_request",
+                            "chain_request_unavailable chain_class=${callChain?.javaClass?.name ?: "null"}"
+                        )
+                    }
+                    hookChain.proceed()
+                }
+                installed++
+            }.onFailure {
+                HostFanQueryBridge.recordFailure("install_bytedance_retrofit_intercept_hook", it)
+            }
+        }
+        if (installed > 0) {
+            HostFanQueryBridge.recordByteDanceRetrofitHookStatus(
+                "installed class=${interceptorClass.name} methods=$installed loader=${loader.javaClass.simpleName}"
+            )
+        } else {
+            byteDanceRetrofitHooked.set(false)
+            HostFanQueryBridge.recordByteDanceRetrofitHookStatus("install_failed")
+        }
+    }
+
 }

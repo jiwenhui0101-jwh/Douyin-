@@ -69,6 +69,7 @@ object HostFanQueryBridge {
     @Volatile private var attachHookInstalled: Boolean = false
     @Volatile private var attachInvoked: Boolean = false
     @Volatile private var tokenHookStatus: String = "not_attempted"
+    @Volatile private var byteDanceRetrofitHookStatus: String = "not_attempted"
     @Volatile private var serverStatus: String = "not_started"
     @Volatile private var pairReceiverReady: Boolean = false
     @Volatile private var lastError: String = ""
@@ -106,6 +107,11 @@ object HostFanQueryBridge {
     fun recordTokenHookStatus(status: String) {
         tokenHookStatus = status
         recordDiagnostic("token_hook", status)
+    }
+
+    fun recordByteDanceRetrofitHookStatus(status: String) {
+        byteDanceRetrofitHookStatus = status
+        recordDiagnostic("bytedance_retrofit_hook", status)
     }
 
     fun recordDiagnostic(event: String, detail: String = "") {
@@ -150,6 +156,7 @@ object HostFanQueryBridge {
             .put("serverStatus", serverStatus)
             .put("pairReceiverReady", pairReceiverReady)
             .put("tokenHookStatus", tokenHookStatus)
+            .put("byteDanceRetrofitHookStatus", byteDanceRetrofitHookStatus)
             .put("captureEnabled", captureEnabled)
             .put("tokenReady", !capturedToken.isNullOrBlank())
             .put("tokenAgeSeconds", if (capturedAt > 0L) ((System.currentTimeMillis() - capturedAt) / 1000L) else JSONObject.NULL)
@@ -254,8 +261,8 @@ object HostFanQueryBridge {
      * Called for every hooked OkHttp Request.Builder.build(). Only sanitized host/path
      * metadata is recorded. Auth values are never logged or returned over IPC.
      */
+    /** Observe standard OkHttp requests without recording any header values. */
     fun observeRequest(request: Any) {
-        observedRequestCount++
         val urlObject = runCatching {
             request.javaClass.methods.firstOrNull { it.name == "url" && it.parameterCount == 0 }?.invoke(request)
         }.getOrNull()
@@ -267,41 +274,134 @@ object HostFanQueryBridge {
             urlObject?.javaClass?.methods?.firstOrNull { it.name == "encodedPath" && it.parameterCount == 0 }
                 ?.invoke(urlObject)?.toString()
         }.getOrNull().orEmpty()
+        val headers = runCatching {
+            request.javaClass.getMethod("headers").invoke(request)
+        }.getOrNull()
+        if (headers == null) {
+            recordObservedRequest("okhttp", host, rawPath, "", false, false, false)
+            return
+        }
+        val token = runCatching {
+            headers.javaClass.getMethod("get", String::class.java)
+                .invoke(headers, "X-Tt-Token") as? String
+        }.getOrNull().orEmpty()
+        val cookiePresent = runCatching {
+            (headers.javaClass.getMethod("get", String::class.java)
+                .invoke(headers, "Cookie") as? String).isNullOrBlank().not()
+        }.getOrDefault(false)
+        val authorizationPresent = runCatching {
+            (headers.javaClass.getMethod("get", String::class.java)
+                .invoke(headers, "Authorization") as? String).isNullOrBlank().not()
+        }.getOrDefault(false)
+        recordObservedRequest("okhttp", host, rawPath, token, cookiePresent, authorizationPresent, true)
+    }
+
+    /**
+     * Douyin also uses ByteDance's own Retrofit/TTNet request model.
+     * Inspect only host, sanitized path, and auth-header presence; never log header values.
+     */
+    fun observeByteDanceRequest(request: Any) {
+        val rawUrl = runCatching {
+            request.javaClass.methods.firstOrNull { it.name == "getUrl" && it.parameterCount == 0 }
+                ?.invoke(request)?.toString()
+        }.getOrNull().orEmpty()
+        val uri = runCatching { URI(rawUrl) }.getOrNull()
+        val host = (uri?.host ?: runCatching {
+            request.javaClass.methods.firstOrNull { it.name == "getHost" && it.parameterCount == 0 }
+                ?.invoke(request)?.toString()
+        }.getOrNull().orEmpty()).orEmpty().lowercase()
+        val rawPath = uri?.rawPath ?: runCatching {
+            request.javaClass.methods.firstOrNull { it.name == "getPath" && it.parameterCount == 0 }
+                ?.invoke(request)?.toString()
+        }.getOrNull().orEmpty()
+        val headers = runCatching {
+            request.javaClass.methods.firstOrNull { it.name == "getHeaders" && it.parameterCount == 0 }
+                ?.invoke(request)
+        }.getOrNull()
+        if (headers !is Iterable<*>) {
+            recordObservedRequest("bytedance_retrofit", host, rawPath, "", false, false, false)
+            return
+        }
+        var token = ""
+        var cookiePresent = false
+        var authorizationPresent = false
+        headers.forEach { header ->
+            if (header != null) {
+                val name = runCatching {
+                    header.javaClass.methods.firstOrNull { it.name == "getName" && it.parameterCount == 0 }
+                        ?.invoke(header)?.toString()
+                }.getOrNull().orEmpty()
+                when {
+                    name.equals("X-Tt-Token", ignoreCase = true) -> {
+                        token = runCatching {
+                            header.javaClass.methods.firstOrNull { it.name == "getValue" && it.parameterCount == 0 }
+                                ?.invoke(header)?.toString()
+                        }.getOrNull().orEmpty()
+                    }
+                    name.equals("Cookie", ignoreCase = true) -> {
+                        cookiePresent = runCatching {
+                            header.javaClass.methods.firstOrNull { it.name == "getValue" && it.parameterCount == 0 }
+                                ?.invoke(header)?.toString()?.isNotBlank() == true
+                        }.getOrDefault(false)
+                    }
+                    name.equals("Authorization", ignoreCase = true) -> {
+                        authorizationPresent = runCatching {
+                            header.javaClass.methods.firstOrNull { it.name == "getValue" && it.parameterCount == 0 }
+                                ?.invoke(header)?.toString()?.isNotBlank() == true
+                        }.getOrDefault(false)
+                    }
+                }
+            }
+        }
+        recordObservedRequest("bytedance_retrofit", host, rawPath, token, cookiePresent, authorizationPresent, true)
+    }
+
+    private fun recordObservedRequest(
+        source: String,
+        host: String,
+        rawPath: String,
+        token: String,
+        cookiePresent: Boolean,
+        authorizationPresent: Boolean,
+        headersAvailable: Boolean
+    ) {
+        observedRequestCount++
         val safePath = rawPath
             .replace(Regex("/[0-9]{5,}"), "/<id>")
             .replace(Regex("/[A-Za-z0-9_-]{20,}"), "/<id>")
             .take(120)
             .ifBlank { "<path_unavailable>" }
-
-        val headers = runCatching {
-            request.javaClass.getMethod("headers").invoke(request)
-        }.getOrNull()
-        if (headers == null) {
-            lastObservedRequest = "host=${host.ifBlank { "unknown" }} path=$safePath headers=unavailable"
+        if (!headersAvailable) {
+            lastObservedRequest = "source=$source host=${host.ifBlank { "unknown" }} path=$safePath headers=unavailable"
             recordDiagnostic("network_request", "count=$observedRequestCount $lastObservedRequest")
             lastCaptureResult = "headers_unavailable"
             return
         }
 
-        val token = runCatching {
-            headers.javaClass.getMethod("get", String::class.java)
-                .invoke(headers, "X-Tt-Token") as? String
-        }.getOrNull().orEmpty()
         val trustedHost = isTrustedDouyinHost(host)
         if (trustedHost) douyinDomainRequestCount++
-        if (token.isNotBlank()) requestWithAuthHeaderCount++
+        val tokenPresent = token.isNotBlank()
+        val authHeaderPresent = tokenPresent || cookiePresent || authorizationPresent
+        if (trustedHost && authHeaderPresent) requestWithAuthHeaderCount++
 
-        lastObservedRequest = "host=${host.ifBlank { "unknown" }} path=$safePath x_tt_token_present=${token.isNotBlank()} capture_active=$captureEnabled"
+        lastObservedRequest = "source=$source host=${host.ifBlank { "unknown" }} path=$safePath x_tt_token_present=$tokenPresent cookie_present=$cookiePresent authorization_present=$authorizationPresent capture_active=$captureEnabled"
         recordDiagnostic("network_request", "count=$observedRequestCount $lastObservedRequest trusted_host=$trustedHost")
 
         if (!captureEnabled) {
             lastCaptureResult = "waiting_for_explicit_pairing"
             return
         }
-        if (token.isBlank()) {
+        if (!tokenPresent) {
             if (trustedHost) {
-                lastCaptureResult = "trusted_request_without_x_tt_token"
-                recordDiagnostic("token_not_found", "host=$host path=$safePath reason=header_absent")
+                lastCaptureResult = if (cookiePresent || authorizationPresent) {
+                    "alternate_auth_header_present_no_x_tt_token"
+                } else {
+                    "trusted_request_without_x_tt_token"
+                }
+                recordDiagnostic(
+                    "token_not_found",
+                    "host=$host path=$safePath reason=x_tt_token_absent cookie_present=$cookiePresent authorization_present=$authorizationPresent"
+                )
             }
             return
         }
