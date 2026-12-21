@@ -259,8 +259,11 @@ private fun FanQueryScreen() {
                 Button(
                     onClick = {
                         DiagnosticLog.add(context, "ui", "connect_check_clicked")
+                        diagnostics = DiagnosticLog.read(context)
                         busy = true
                         error = ""
+                        info = ""
+                        connectionStatus = "正在检测抖音本机桥接…"
                         scope.launch {
                             try {
                                 connectionStatus = withContext(Dispatchers.IO) {
@@ -268,7 +271,7 @@ private fun FanQueryScreen() {
                                 }
                                 info = connectionStatus
                             } catch (e: Exception) {
-                                connectionStatus = "尚未连接"
+                                connectionStatus = "桥接未连接"
                                 error = e.message ?: "连接抖音失败。"
                                 DiagnosticLog.add(context, "ui", "connect_check_failed ${e.javaClass.simpleName}: ${e.message.orEmpty()}")
                             } finally {
@@ -291,7 +294,7 @@ private fun FanQueryScreen() {
                     fontSize = 12.sp
                 )
                 Text(
-                    "使用顺序：先点一次“连接检测”开启本次监听，再切到抖音打开旭旭宝宝直播间的粉丝团/灯牌页面，停留几秒后回到这里再次检测。若仍未捕获，复制完整诊断日志；不需要充值或送礼。",
+                    "使用顺序：先打开抖音并保持它在后台运行，再回到爱播点击“连接检测”；桥接成功后，切到抖音打开旭旭宝宝直播间的粉丝团/灯牌页面停留几秒，再回爱播刷新。不要强行停止抖音。若仍未捕获，复制完整诊断日志；不需要充值或送礼。",
                     color = SoftText,
                     fontSize = 11.sp,
                     lineHeight = 16.sp
@@ -312,6 +315,16 @@ private fun FanQueryScreen() {
                     androidx.compose.material3.Icon(Icons.Default.ContentPaste, contentDescription = null)
                     Spacer(Modifier.width(6.dp))
                     Text("复制诊断日志")
+                }
+                OutlinedButton(
+                    onClick = {
+                        val message = DiagnosticLog.selfTest(context)
+                        diagnostics = DiagnosticLog.read(context)
+                        Toast.makeText(context, message, Toast.LENGTH_LONG).show()
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text("日志写入自检")
                 }
                 OutlinedButton(
                     onClick = {
@@ -352,7 +365,7 @@ private fun FanQueryScreen() {
         }
 
         Text(
-            "Aibo Fan Query 0.2.3 · Root + LSPosed · Full Diagnostics",
+            "Aibo Fan Query 0.2.4 · Root + LSPosed · Full Diagnostics",
             color = Color(0xFF70798D),
             fontSize = 11.sp,
             modifier = Modifier.align(Alignment.CenterHorizontally).padding(vertical = 4.dp)
