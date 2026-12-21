@@ -88,4 +88,4 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
-# Retry release build after ANDROID_KEY_PASSWORD update (2026-12-21).
+# Retry 0.5.4 after registrar release-key signing fix (2026-12-21).
