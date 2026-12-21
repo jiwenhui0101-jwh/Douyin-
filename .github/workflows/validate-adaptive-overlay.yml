@@ -1,0 +1,71 @@
+name: Validate Aibo adaptive overlay integration
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'overlay-patch/**'
+      - 'appearance-patch/**'
+      - 'release-patch/**'
+      - '.github/workflows/validate-adaptive-overlay.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Restore offline license Android project
+        run: |
+          cat offline-license-project.part*.b64 | base64 --decode > offline-license-project.tar.gz
+          echo "5ec43d9af0154b8a69afdf1120914c01fba0249382369390f47ccff8c549a6e1  offline-license-project.tar.gz" | sha256sum --check -
+          tar -xzf offline-license-project.tar.gz
+          cp appearance-patch/AiboAppearance.java LicenseGate/app/src/main/java/com/jiwenhui/audiencecounter/AiboAppearance.java
+          cp appearance-patch/AppearanceSettingsActivity.java LicenseGate/app/src/main/java/com/jiwenhui/audiencecounter/AppearanceSettingsActivity.java
+          cp overlay-patch/AiboOverlayPositioning.java LicenseGate/app/src/main/java/com/jiwenhui/audiencecounter/AiboOverlayPositioning.java
+          cp overlay-patch/AiboViewerCountAccessibilityService.java LicenseGate/app/src/main/java/com/jiwenhui/audiencecounter/AiboViewerCountAccessibilityService.java
+          find . -path '*/patch_manifest.py' -print -quit | xargs -r -I{} cp {} tools/patch_manifest.py
+          test -s tools/patch_manifest.py
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+
+      - name: Install Android SDK and Apktool
+        env:
+          ANDROID_HOME: /usr/local/lib/android/sdk
+          ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
+        run: |
+          echo "$ANDROID_HOME/cmdline-tools/latest/bin" >> "$GITHUB_PATH"
+          test -x "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null || true
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$ANDROID_HOME" "platforms;android-35" "build-tools;35.0.0"
+          curl -fsSL https://github.com/iBotPeaches/Apktool/releases/download/v3.0.3/apktool_3.0.3.jar -o /usr/local/bin/apktool.jar
+          echo "dbf930b076c6b9be08d57c449cacefc3bdd6b71ebd59b3066fc0e1f5b14f9423  /usr/local/bin/apktool.jar" | sha256sum --check -
+          printf '%s\n' '#!/usr/bin/env bash' 'exec java -jar /usr/local/bin/apktool.jar "$@"' | sudo tee /usr/local/bin/apktool >/dev/null
+          sudo chmod +x /usr/local/bin/apktool
+
+      - name: Compile adaptive overlay Java sources
+        run: gradle --no-daemon --stacktrace --max-workers=2 -p LicenseGate :app:assembleRelease
+
+      - name: Patch and rebuild original customer APK
+        run: |
+          apktool d -f input/DouyinAudienceCounter-0.5.1-Aibo.apk -o build/decoded
+          python3 tools/patch_manifest.py build/decoded
+          python3 overlay-patch/patch_manifest_accessibility.py build/decoded
+          python3 ci/update_apktool_version.py build/decoded
+          python3 release-patch/set_client_version.py build/decoded
+          python3 appearance-patch/patch_appearance_smali.py build/decoded
+          apktool b build/decoded -o build/Aibo-0.5.4-adaptive-unsigned.apk
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging build/Aibo-0.5.4-adaptive-unsigned.apk | grep -F "package: name='com.jiwenhui.audiencecounter' versionCode='13' versionName='0.5.4-adaptive-viewer-overlay'"
+          echo "Adaptive overlay Java, manifest resources, Smali hooks and Apktool rebuild passed."
