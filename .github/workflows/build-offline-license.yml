@@ -1,15 +1,7 @@
-name: Build 0.5.2 appearance-customizable offline-licensed APKs
+name: Build Aibo 0.5.3 release-signed APKs
 
 on:
   workflow_dispatch:
-  push:
-    branches: [main]
-    paths:
-      - 'input/**'
-      - 'offline-license-project.part*.b64'
-      - 'appearance-patch/**'
-      - 'ci/**'
-      - '.github/workflows/build-offline-license.yml'
 
 permissions:
   contents: read
@@ -20,43 +12,30 @@ jobs:
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
-      - name: Reassemble and verify offline license source bundle
+
+      - name: Restore and verify the offline license project
         run: |
           cat offline-license-project.part*.b64 | base64 --decode > offline-license-project.tar.gz
           echo "5ec43d9af0154b8a69afdf1120914c01fba0249382369390f47ccff8c549a6e1  offline-license-project.tar.gz" | sha256sum --check -
           tar -xzf offline-license-project.tar.gz
           cp appearance-patch/AiboAppearance.java LicenseGate/app/src/main/java/com/jiwenhui/audiencecounter/AiboAppearance.java
           cp appearance-patch/AppearanceSettingsActivity.java LicenseGate/app/src/main/java/com/jiwenhui/audiencecounter/AppearanceSettingsActivity.java
+          cp license-patch/LicenseActivity.java LicenseGate/app/src/main/java/com/jiwenhui/audiencecounter/LicenseActivity.java
           cp appearance-patch/patch_appearance_smali.py tools/patch_appearance_smali.py
+          cp ci/build_licensed_apk.sh tools/build_licensed_apk.sh
+          chmod +x tools/build_licensed_apk.sh
           grep -F 'zip -q -0 "$WORK/audience-unsigned.apk" *.dex' tools/build_licensed_apk.sh
-          python3 - <<'PY'
-          from pathlib import Path
-          p = Path('tools/build_licensed_apk.sh')
-          lines = p.read_text().splitlines()
-          needle = 'python3 "$ROOT/tools/patch_manifest.py" "$DECODED"'
-          metadata = 'python3 "$ROOT/ci/update_apktool_version.py" "$DECODED"'
-          force_version = 'python3 "$ROOT/ci/set_client_version.py" "$DECODED"'
-          if needle not in lines: raise SystemExit('manifest patch call not found')
-          if metadata not in lines: lines.insert(lines.index(needle) + 1, metadata)
-          if force_version not in lines: lines.insert(lines.index(metadata) + 1, force_version)
-          p.write_text(chr(10).join(lines) + chr(10))
-          PY
-      - name: Inspect restored authorization sources
-        run: |
-          echo '=== LICENSE ACTIVITY ==='
-          cat LicenseGate/app/src/main/java/com/jiwenhui/audiencecounter/LicenseActivity.java
-          echo '=== LICENSE VERIFIER ==='
-          cat LicenseGate/app/src/main/java/com/jiwenhui/audiencecounter/LicenseVerifier.java
-          echo '=== SIGNING SCRIPT ==='
-          sed -n '1,115p' tools/build_licensed_apk.sh
+
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
+
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
-      - name: Prepare Android SDK and install Apktool
+
+      - name: Prepare Android SDK and Apktool
         env:
           ANDROID_HOME: /usr/local/lib/android/sdk
           ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
@@ -64,42 +43,35 @@ jobs:
           echo "$ANDROID_HOME/cmdline-tools/latest/bin" >> "$GITHUB_PATH"
           echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
           test -x "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
-          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses || true
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null || true
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$ANDROID_HOME" "platforms;android-35" "build-tools;35.0.0"
           curl -fsSL https://github.com/iBotPeaches/Apktool/releases/download/v3.0.3/apktool_3.0.3.jar -o /usr/local/bin/apktool.jar
           echo "dbf930b076c6b9be08d57c449cacefc3bdd6b71ebd59b3066fc0e1f5b14f9423  /usr/local/bin/apktool.jar" | sha256sum --check -
           printf '%s\n' '#!/usr/bin/env bash' 'exec java -jar /usr/local/bin/apktool.jar "$@"' | sudo tee /usr/local/bin/apktool >/dev/null
           sudo chmod +x /usr/local/bin/apktool
           apktool --version
-      - name: Build independent mobile registrar APK
-        run: |
-          gradle --no-daemon --stacktrace --max-workers=2 -p LicenseRegistrar :app:assembleRelease
-          mkdir -p dist
-          cp LicenseRegistrar/app/build/outputs/apk/release/app-release.apk dist/AiboLicenseRegistrar.apk
-      - name: Upload registrar APK separately
-        uses: actions/upload-artifact@v4
-        with:
-          name: Aibo-License-Registrar
-          path: dist/AiboLicenseRegistrar.apk
-          if-no-files-found: error
-          retention-days: 30
-      - name: Check exact source APK
+
+      - name: Verify original customer APK
         run: |
           test -s input/DouyinAudienceCounter-0.5.1-Aibo.apk
           echo "825a1e3dbe7cb35d61dc2c6fcf0bb4996a39a8f3e75f7c4ad9d53fccf7a9dc8b  input/DouyinAudienceCounter-0.5.1-Aibo.apk" | sha256sum --check -
-      - name: Build patched customer APK and mobile registrar
+
+      - name: Build APKs with the fixed owner release signing key
         env:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          ANDROID_HOME: /usr/local/lib/android/sdk
+          ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
         run: |
           bash tools/build_licensed_apk.sh
-          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging dist/DouyinAudienceCounter-0.5.2-offline-licensed.apk | grep -F "package: name='com.jiwenhui.audiencecounter' versionCode='11' versionName='0.5.2-offline-license-appearance'" >/dev/null
-      - name: Upload installable APKs and checksums
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging dist/DouyinAudienceCounter-0.5.3-offline-licensed.apk | grep -F "package: name='com.jiwenhui.audiencecounter' versionCode='12' versionName='0.5.3-offline-license-appearance'" >/dev/null
+
+      - name: Upload customer APK, registrar APK and checksums
         uses: actions/upload-artifact@v4
         with:
-          name: Aibo-0.5.2-Appearance-Offline-License-APKs
+          name: Aibo-0.5.3-Release-Signed-APKs
           path: dist/*
           if-no-files-found: error
           retention-days: 30
