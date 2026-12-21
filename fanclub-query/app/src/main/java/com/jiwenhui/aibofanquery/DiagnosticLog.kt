@@ -44,9 +44,17 @@ object DiagnosticLog {
         else -> "未识别格式"
     }
 
-    private fun redact(value: String): String =
-        value.replace(
-            Regex("(?i)(x-tt-token|pair_secret|authorization|token)[=: ]+[^&\\s,]+"),
+    private fun redact(value: String): String {
+        var safe = value
+        safe = safe.replace(
+            Regex("(?i)(x-tt-token|cookie|set-cookie|pair_secret|authorization|token)[=: ]+[^&\\s,]+"),
             "$1=<redacted>"
         )
+        safe = safe.replace(
+            Regex("(?i)(uid|sec_uid|target_user_id|user_id|fandom_id)[=: ]+[^&\\s,]+"),
+            "$1=<redacted>"
+        )
+        safe = safe.replace(Regex("https?://[^\\s,]+", RegexOption.IGNORE_CASE), "<url-redacted>")
+        return safe
+    }
 }
