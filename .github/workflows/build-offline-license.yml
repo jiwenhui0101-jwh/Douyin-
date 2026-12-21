@@ -38,11 +38,12 @@ jobs:
           python3 - <<'PY'
           from pathlib import Path
           p = Path('tools/build_licensed_apk.sh')
-          s = p.read_text()
-          needle = 'python3 "$ROOT/tools/patch_manifest.py" "$DECODED"\\n'
-          extra = 'python3 "$ROOT/ci/update_apktool_version.py" "$DECODED"\\n'
-          if needle not in s: raise SystemExit('manifest patch call not found')
-          if extra not in s: p.write_text(s.replace(needle, needle + extra))
+          lines = p.read_text().splitlines()
+          needle = 'python3 "$ROOT/tools/patch_manifest.py" "$DECODED"'
+          extra = 'python3 "$ROOT/ci/update_apktool_version.py" "$DECODED"'
+          if needle not in lines: raise SystemExit('manifest patch call not found')
+          if extra not in lines: lines.insert(lines.index(needle) + 1, extra)
+          p.write_text(chr(10).join(lines) + chr(10))
           PY
       - uses: actions/setup-java@v4
         with:
