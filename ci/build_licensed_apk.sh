@@ -113,11 +113,28 @@ printf '%s\n' "$BADGING" | grep -F "package: name='com.jiwenhui.audiencecounter'
 }
 
 gradle --no-daemon --stacktrace --max-workers=2 -p "$ROOT/LicenseRegistrar" :app:assembleRelease
-cp "$ROOT/LicenseRegistrar/app/build/outputs/apk/release/app-release.apk" "$DIST/AiboLicenseRegistrar.apk"
+REGISTRAR_GRADLE_APK="$ROOT/LicenseRegistrar/app/build/outputs/apk/release/app-release.apk"
+if [[ ! -s "$REGISTRAR_GRADLE_APK" ]]; then
+  echo "ERROR: registrar release APK was not produced." >&2
+  exit 9
+fi
+# Gradle currently emits the registrar with its default debug certificate.
+# Re-align and replace that signature with the same fixed owner release key used by the customer APK.
+"$BUILD_TOOLS/zipalign" -f -p 4 "$REGISTRAR_GRADLE_APK" "$WORK/registrar-aligned.apk"
+"$BUILD_TOOLS/apksigner" sign --ks "$KS" --ks-key-alias "$ANDROID_KEY_ALIAS" \
+  --ks-pass "pass:$STORE_PASS" --key-pass "pass:$KEY_PASS" \
+  --out "$DIST/AiboLicenseRegistrar.apk" "$WORK/registrar-aligned.apk"
+REGISTRAR_VERIFY_OUTPUT="$("$BUILD_TOOLS/apksigner" verify --verbose --print-certs "$DIST/AiboLicenseRegistrar.apk")"
+printf '%s\\n' "$REGISTRAR_VERIFY_OUTPUT"
+printf '%s\\n' "$REGISTRAR_VERIFY_OUTPUT" | grep -F "Signer #1 certificate SHA-256 digest: $EXPECTED_CERT_SHA256" >/dev/null || {
+  echo "ERROR: registrar APK certificate fingerprint does not match the locked Aibo release certificate." >&2
+  exit 10
+}
 {
-  printf 'Signing mode: fixed owner release keystore\n'
-  printf 'Release certificate SHA-256: %s\n' "$EXPECTED_CERT_SHA256"
-  printf 'Customer APK version: 0.5.4 / versionCode 13\n'
+  printf 'Signing mode: fixed owner release keystore for both APKs\\n'
+  printf 'Release certificate SHA-256: %s\\n' "$EXPECTED_CERT_SHA256"
+  printf 'Customer APK version: 0.5.4 / versionCode 13\\n'
+  printf 'Registrar APK signing: verified against the same release certificate\\n'
 } > "$DIST/BUILD-NOTES.txt"
 sha256sum "$DIST"/*.apk > "$DIST/SHA256SUMS"
 ls -lh "$DIST"
