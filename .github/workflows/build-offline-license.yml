@@ -7,6 +7,7 @@ on:
     paths:
       - 'input/**'
       - 'offline-license-project.part*.b64'
+      - 'ci/**'
       - '.github/workflows/build-offline-license.yml'
 
 permissions:
@@ -34,6 +35,15 @@ jobs:
           p.write_text(s.replace(old, new))
           PY
           grep -F 'zip -q -0 "$WORK/audience-unsigned.apk" *.dex' tools/build_licensed_apk.sh
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path('tools/build_licensed_apk.sh')
+          s = p.read_text()
+          needle = 'python3 "$ROOT/tools/patch_manifest.py" "$DECODED"\\n'
+          extra = 'python3 "$ROOT/ci/update_apktool_version.py" "$DECODED"\\n'
+          if needle not in s: raise SystemExit('manifest patch call not found')
+          if extra not in s: p.write_text(s.replace(needle, needle + extra))
+          PY
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -78,7 +88,9 @@ jobs:
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
-        run: bash tools/build_licensed_apk.sh
+        run: |
+          bash tools/build_licensed_apk.sh
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging dist/DouyinAudienceCounter-0.5.1-offline-licensed.apk | grep -F "package: name='com.jiwenhui.audiencecounter' versionCode='10' versionName='0.5.1-offline-license'" >/dev/null
       - name: Upload installable APKs and checksums
         uses: actions/upload-artifact@v4
         with:
