@@ -365,7 +365,7 @@ private fun FanQueryScreen() {
         }
 
         Text(
-            "Aibo Fan Query 0.2.10 · Background IPC Fix",
+            "Aibo Fan Query 0.2.11 · 0.2.8 UID Logic + Background IPC",
             color = Color(0xFF70798D),
             fontSize = 11.sp,
             modifier = Modifier.align(Alignment.CenterHorizontally).padding(vertical = 4.dp)
