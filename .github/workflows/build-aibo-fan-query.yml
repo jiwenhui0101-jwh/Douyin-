@@ -8,6 +8,10 @@ on:
       - 'fanclub-query/**'
       - '.github/workflows/build-aibo-fan-query.yml'
 
+concurrency:
+  group: aibo-fanclub-query-release
+  cancel-in-progress: true
+
 permissions:
   contents: read
 
