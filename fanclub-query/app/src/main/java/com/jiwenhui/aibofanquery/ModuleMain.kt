@@ -75,5 +75,23 @@ class ModuleMain : XposedModule() {
             }
             request
         }
+
+        // Some releases set the session header directly through Request.Builder.header/addHeader.
+        for (method in builder.declaredMethods.filter {
+            (it.name == "header" || it.name == "addHeader") &&
+                it.parameterTypes.size == 2 &&
+                it.parameterTypes[0] == String::class.java &&
+                it.parameterTypes[1] == String::class.java
+        }) {
+            hook(method).intercept { chain ->
+                val headerName = chain.getArg(0) as? String
+                val headerValue = chain.getArg(1) as? String
+                val result = chain.proceed()
+                if (headerName.equals("X-Tt-Token", ignoreCase = true) && HostFanQueryBridge.captureEnabled()) {
+                    HostFanQueryBridge.captureToken(headerValue)
+                }
+                result
+            }
+        }
     }
 }
