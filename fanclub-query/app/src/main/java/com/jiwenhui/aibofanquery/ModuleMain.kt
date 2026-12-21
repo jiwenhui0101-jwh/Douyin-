@@ -16,13 +16,14 @@ import java.util.concurrent.atomic.AtomicBoolean
 class ModuleMain : XposedModule() {
     private val attached = AtomicBoolean(false)
     private val tokenHooked = AtomicBoolean(false)
+    @Volatile private var processName: String = ""
 
     override fun onModuleLoaded(param: ModuleLoadedParam) {
-        // 不输出任何登录态信息。
+        processName = param.processName
     }
 
     override fun onPackageReady(param: PackageReadyParam) {
-        if (param.packageName != "com.ss.android.ugc.aweme") return
+        if (param.packageName != "com.ss.android.ugc.aweme" || processName != param.packageName) return
         val loader = param.classLoader
         hookApplicationAttach(loader)
         hookOkHttpRequestBuild(loader)
