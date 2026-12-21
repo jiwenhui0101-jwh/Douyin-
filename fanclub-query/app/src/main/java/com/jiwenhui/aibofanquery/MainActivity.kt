@@ -77,6 +77,16 @@ private val Bad = Color(0xFFFF7777)
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Keep Douyin's activity visible underneath this translucent Aibo task.
+        // A visible activity behind a translucent activity is a visible process on Android,
+        // avoiding cached-process freezing of Douyin's in-process LSPosed receiver.
+        window.setBackgroundDrawableResource(android.R.color.transparent)
+        window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_DIM_BEHIND)
+        window.setDimAmount(0f)
+        window.decorView.setBackgroundColor(android.graphics.Color.TRANSPARENT)
+        window.statusBarColor = android.graphics.Color.TRANSPARENT
+        window.navigationBarColor = android.graphics.Color.TRANSPARENT
+        DiagnosticLog.add(this, "activity", "window_translucent=true task_affinity=com.ss.android.ugc.aweme")
         setContent {
             val colors = darkColorScheme(
                 primary = Accent,
@@ -89,7 +99,7 @@ class MainActivity : ComponentActivity() {
                 error = Bad
             )
             MaterialTheme(colorScheme = colors) {
-                Surface(modifier = Modifier.fillMaxSize(), color = Ink) {
+                Surface(modifier = Modifier.fillMaxSize(), color = Ink.copy(alpha = 0.86f)) {
                     FanQueryScreen()
                 }
             }
@@ -112,7 +122,7 @@ private fun FanQueryScreen() {
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(Ink)
+            .background(Ink.copy(alpha = 0.84f))
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 18.dp, vertical = 22.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
@@ -142,7 +152,7 @@ private fun FanQueryScreen() {
         }
 
         Card(
-            colors = CardDefaults.cardColors(containerColor = Panel),
+            colors = CardDefaults.cardColors(containerColor = Panel.copy(alpha = 0.94f)),
             shape = RoundedCornerShape(18.dp)
         ) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -154,7 +164,7 @@ private fun FanQueryScreen() {
         }
 
         Card(
-            colors = CardDefaults.cardColors(containerColor = Panel),
+            colors = CardDefaults.cardColors(containerColor = Panel.copy(alpha = 0.94f)),
             shape = RoundedCornerShape(18.dp)
         ) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -237,7 +247,7 @@ private fun FanQueryScreen() {
         }
 
         Card(
-            colors = CardDefaults.cardColors(containerColor = Panel),
+            colors = CardDefaults.cardColors(containerColor = Panel.copy(alpha = 0.94f)),
             shape = RoundedCornerShape(18.dp)
         ) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -294,7 +304,7 @@ private fun FanQueryScreen() {
                     fontSize = 12.sp
                 )
                 Text(
-                    "使用顺序：先打开抖音并登录，进入粉丝团/灯牌页面停留几秒完成登录态捕获，再回到爱播查询。新版针对 Android 14+ 增加了后台即时广播投递选项，正常单窗口切换即可，不要求分屏；不要强行停止抖音。若仍无法响应，复制完整诊断日志。",
+                    "使用顺序：先打开抖音并登录，再打开爱播。爱播会以半透明窗口覆盖在抖音上，不用分屏；请不要从最近任务中清除抖音。先点击连接检测，再进入粉丝团/灯牌页面捕获登录态，返回爱播直接查询。",
                     color = SoftText,
                     fontSize = 11.sp,
                     lineHeight = 16.sp
@@ -353,7 +363,7 @@ private fun FanQueryScreen() {
         }
 
         Card(
-            colors = CardDefaults.cardColors(containerColor = Panel2),
+            colors = CardDefaults.cardColors(containerColor = Panel2.copy(alpha = 0.92f)),
             shape = RoundedCornerShape(18.dp)
         ) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
@@ -365,7 +375,7 @@ private fun FanQueryScreen() {
         }
 
         Text(
-            "Aibo Fan Query 0.2.11 · 0.2.8 UID Logic + Background IPC",
+            "Aibo Fan Query 0.2.12 · Translucent Background IPC + 0.2.8 UID",
             color = Color(0xFF70798D),
             fontSize = 11.sp,
             modifier = Modifier.align(Alignment.CenterHorizontally).padding(vertical = 4.dp)
@@ -376,7 +386,7 @@ private fun FanQueryScreen() {
 @Composable
 private fun QueryResultCard(data: FanQueryResult) {
     Card(
-        colors = CardDefaults.cardColors(containerColor = Panel),
+        colors = CardDefaults.cardColors(containerColor = Panel.copy(alpha = 0.94f)),
         shape = RoundedCornerShape(18.dp)
     ) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
