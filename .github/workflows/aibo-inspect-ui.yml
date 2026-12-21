@@ -36,6 +36,12 @@ jobs:
           sed -n '1,500p' inspect-out/audiencecounter/FloatingIsland.java
           echo "=== FILE SUMMARY ==="
           du -ah inspect-out | sort -h | tail -20
+          curl -fL --retry 3 https://github.com/iBotPeaches/Apktool/releases/download/v3.0.3/apktool_3.0.3.jar -o /tmp/apktool.jar
+          java -jar /tmp/apktool.jar d -f input/DouyinAudienceCounter-0.5.1-Aibo.apk -o decoded-smali
+          mkdir -p inspect-out/smali
+          find decoded-smali -type f \\( -name 'MainActivity.smali' -o -name 'FloatingIsland.smali' \\) -print -exec cp --parents {} inspect-out/smali/ \\;
+          echo "=== SMALI FILE LIST ==="
+          find inspect-out/smali -type f -print
       - uses: actions/upload-artifact@v4
         with:
           name: Aibo-Decompiled-UI-Analysis
