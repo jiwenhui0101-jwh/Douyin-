@@ -13,7 +13,7 @@ import java.util.regex.Pattern;
 /**
  * Optional, user-enabled service that finds the small numeric viewer-count
  * label near the top-right of the active Douyin live-room window.
- * It does not read messages, names, gifts, or any other app's content.
+ * It only queries text for small nodes inside the upper-right count-control region.
  */
 public final class AiboViewerCountAccessibilityService extends AccessibilityService {
     private static final String DOUYIN_PACKAGE = "com.ss.android.ugc.aweme";
@@ -67,14 +67,16 @@ public final class AiboViewerCountAccessibilityService extends AccessibilityServ
     private void inspect(AccessibilityNodeInfo node, int depth, int screenW,
                          int screenH, Candidate best) {
         if (node == null || depth > 18 || visited++ > 1800) return;
-        CharSequence raw = node.getText();
-        if (raw == null) raw = node.getContentDescription();
-        if (raw != null) {
-            String value = raw.toString().trim().replace('\u00a0', ' ');
-            if (COUNT.matcher(value).matches()) {
-                Rect bounds = new Rect();
-                node.getBoundsInScreen(bounds);
-                if (isCandidate(bounds, screenW, screenH)) {
+        // First filter by screen bounds. Only inspect text for small nodes in the upper-right
+        // count-control region; chat messages and the rest of the page are not queried for text.
+        Rect bounds = new Rect();
+        node.getBoundsInScreen(bounds);
+        if (isCandidate(bounds, screenW, screenH)) {
+            CharSequence raw = node.getText();
+            if (raw == null) raw = node.getContentDescription();
+            if (raw != null && raw.length() <= 24) {
+                String value = raw.toString().trim().replace('\u00a0', ' ');
+                if (COUNT.matcher(value).matches()) {
                     Rect target = selectCompactParent(node, bounds, screenW, screenH);
                     double score = score(target, screenW, screenH);
                     if (score < best.score) {
