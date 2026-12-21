@@ -365,7 +365,7 @@ private fun FanQueryScreen() {
         }
 
         Text(
-            "Aibo Fan Query 0.2.6 · Root + LSPosed · Bridge Retry Fix",
+            "Aibo Fan Query 0.2.7 · Root + LSPosed · Server Auto Recovery",
             color = Color(0xFF70798D),
             fontSize = 11.sp,
             modifier = Modifier.align(Alignment.CenterHorizontally).padding(vertical = 4.dp)
