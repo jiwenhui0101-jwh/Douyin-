@@ -29,8 +29,6 @@ jobs:
           cp appearance-patch/AppearanceSettingsActivity.java LicenseGate/app/src/main/java/com/jiwenhui/audiencecounter/AppearanceSettingsActivity.java
           cp overlay-patch/AiboOverlayPositioning.java LicenseGate/app/src/main/java/com/jiwenhui/audiencecounter/AiboOverlayPositioning.java
           cp overlay-patch/AiboViewerCountAccessibilityService.java LicenseGate/app/src/main/java/com/jiwenhui/audiencecounter/AiboViewerCountAccessibilityService.java
-          find . -path '*/patch_manifest.py' -print -quit | xargs -r -I{} cp {} tools/patch_manifest.py
-          test -s tools/patch_manifest.py
 
       - uses: actions/setup-java@v4
         with:
