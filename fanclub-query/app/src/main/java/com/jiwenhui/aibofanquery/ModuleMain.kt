@@ -20,11 +20,21 @@ class ModuleMain : XposedModule() {
 
     override fun onModuleLoaded(param: ModuleLoadedParam) {
         processName = param.processName
+        HostFanQueryBridge.recordModuleLoaded(processName)
     }
 
     override fun onPackageReady(param: PackageReadyParam) {
-        if (param.packageName != "com.ss.android.ugc.aweme" || processName != param.packageName) return
+        HostFanQueryBridge.recordPackageReady(param.packageName)
+        if (param.packageName != "com.ss.android.ugc.aweme") {
+            HostFanQueryBridge.recordDiagnostic("package_skipped", "reason=not_douyin package=${param.packageName}")
+            return
+        }
+        if (processName != param.packageName) {
+            HostFanQueryBridge.recordDiagnostic("package_skipped", "reason=not_main_process process=$processName package=${param.packageName}")
+            return
+        }
         val loader = param.classLoader
+        HostFanQueryBridge.recordDiagnostic("package_scope", "douyin_main_process=true")
         hookApplicationAttach(loader)
         hookOkHttpRequestBuild(loader)
     }
@@ -32,21 +42,36 @@ class ModuleMain : XposedModule() {
     private fun hookApplicationAttach(loader: ClassLoader) {
         val attach = runCatching {
             Application::class.java.getDeclaredMethod("attach", Context::class.java)
-        }.getOrNull() ?: return
+        }.getOrElse {
+            HostFanQueryBridge.recordFailure("find_Application_attach", it)
+            HostFanQueryBridge.recordAttachHookInstalled(false)
+            return
+        }
 
-        hook(attach).intercept { chain ->
-            val result = chain.proceed()
-            if (attached.compareAndSet(false, true)) {
-                val raw = chain.getArg(0) as? Context
-                raw?.let { context ->
-                    runCatching {
-                        HostFanQueryBridge.start(context.applicationContext ?: context, loader)
-                    }.onFailure {
-                        attached.set(false)
+        runCatching {
+            hook(attach).intercept { chain ->
+                val result = chain.proceed()
+                HostFanQueryBridge.recordAttachInvoked()
+                if (attached.compareAndSet(false, true)) {
+                    val raw = chain.getArg(0) as? Context
+                    if (raw == null) {
+                        HostFanQueryBridge.recordDiagnostic("application_attach", "context_argument_missing")
+                    } else {
+                        runCatching {
+                            HostFanQueryBridge.start(raw.applicationContext ?: raw, loader)
+                        }.onFailure {
+                            attached.set(false)
+                            HostFanQueryBridge.recordFailure("bridge_start_from_attach", it)
+                        }
                     }
                 }
+                result
             }
-            result
+        }.onSuccess {
+            HostFanQueryBridge.recordAttachHookInstalled(true)
+        }.onFailure {
+            HostFanQueryBridge.recordAttachHookInstalled(false)
+            HostFanQueryBridge.recordFailure("install_Application_attach_hook", it)
         }
     }
 
@@ -58,40 +83,51 @@ class ModuleMain : XposedModule() {
         if (!tokenHooked.compareAndSet(false, true)) return
         val builder = runCatching {
             Class.forName("okhttp3.Request\$Builder", false, loader)
-        }.getOrNull() ?: run {
+        }.getOrElse {
             tokenHooked.set(false)
+            HostFanQueryBridge.recordTokenHookStatus("okhttp_builder_not_found:${it.javaClass.simpleName}")
             return
         }
-        val build: Method = runCatching { builder.getDeclaredMethod("build") }.getOrNull()
-            ?: run {
-                tokenHooked.set(false)
-                return
-            }
-
-        hook(build).intercept { chain ->
-            val request = chain.proceed()
-            if (HostFanQueryBridge.captureEnabled()) {
-                runCatching { HostFanQueryBridge.observeRequest(request) }
-            }
-            request
+        val build: Method = runCatching { builder.getDeclaredMethod("build") }.getOrElse {
+            tokenHooked.set(false)
+            HostFanQueryBridge.recordTokenHookStatus("request_build_method_not_found")
+            HostFanQueryBridge.recordFailure("find_okhttp_build", it)
+            return
         }
 
-        // Some releases set the session header directly through Request.Builder.header/addHeader.
-        for (method in builder.declaredMethods.filter {
-            (it.name == "header" || it.name == "addHeader") &&
-                it.parameterTypes.size == 2 &&
-                it.parameterTypes[0] == String::class.java &&
-                it.parameterTypes[1] == String::class.java
-        }) {
-            hook(method).intercept { chain ->
-                val headerName = chain.getArg(0) as? String
-                val headerValue = chain.getArg(1) as? String
-                val result = chain.proceed()
-                if (headerName.equals("X-Tt-Token", ignoreCase = true) && HostFanQueryBridge.captureEnabled()) {
-                    HostFanQueryBridge.captureToken(headerValue)
+        runCatching {
+            hook(build).intercept { chain ->
+                val request = chain.proceed()
+                if (HostFanQueryBridge.captureEnabled()) {
+                    runCatching { HostFanQueryBridge.observeRequest(request) }
+                        .onFailure { HostFanQueryBridge.recordFailure("observe_okhttp_request", it) }
                 }
-                result
+                request
             }
+
+            var headerHooks = 0
+            for (method in builder.declaredMethods.filter {
+                (it.name == "header" || it.name == "addHeader") &&
+                    it.parameterTypes.size == 2 &&
+                    it.parameterTypes[0] == String::class.java &&
+                    it.parameterTypes[1] == String::class.java
+            }) {
+                hook(method).intercept { chain ->
+                    val headerName = chain.getArg(0) as? String
+                    val headerValue = chain.getArg(1) as? String
+                    val result = chain.proceed()
+                    if (headerName.equals("X-Tt-Token", ignoreCase = true) && HostFanQueryBridge.captureEnabled()) {
+                        HostFanQueryBridge.captureToken(headerValue)
+                    }
+                    result
+                }
+                headerHooks++
+            }
+            HostFanQueryBridge.recordTokenHookStatus("installed build_hook=true header_hooks=$headerHooks")
+        }.onFailure {
+            tokenHooked.set(false)
+            HostFanQueryBridge.recordTokenHookStatus("install_failed:${it.javaClass.simpleName}")
+            HostFanQueryBridge.recordFailure("install_okhttp_token_hooks", it)
         }
     }
 }
