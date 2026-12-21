@@ -294,7 +294,7 @@ private fun FanQueryScreen() {
                     fontSize = 12.sp
                 )
                 Text(
-                    "使用顺序：先打开抖音并保持它在后台运行，再回到爱播点击“连接检测”；桥接成功后，切到抖音打开旭旭宝宝直播间的粉丝团/灯牌页面停留几秒，再回爱播刷新。不要强行停止抖音。若仍未捕获，复制完整诊断日志；不需要充值或送礼。",
+                    "使用顺序：先打开抖音并登录，进入粉丝团/灯牌页面停留几秒完成登录态捕获，再回到爱播查询。新版针对 Android 14+ 增加了后台即时广播投递选项，正常单窗口切换即可，不要求分屏；不要强行停止抖音。若仍无法响应，复制完整诊断日志。",
                     color = SoftText,
                     fontSize = 11.sp,
                     lineHeight = 16.sp
@@ -365,7 +365,7 @@ private fun FanQueryScreen() {
         }
 
         Text(
-            "Aibo Fan Query 0.2.9 · Numeric ID Resolution Fix",
+            "Aibo Fan Query 0.2.10 · Background IPC Fix",
             color = Color(0xFF70798D),
             fontSize = 11.sp,
             modifier = Modifier.align(Alignment.CenterHorizontally).padding(vertical = 4.dp)
