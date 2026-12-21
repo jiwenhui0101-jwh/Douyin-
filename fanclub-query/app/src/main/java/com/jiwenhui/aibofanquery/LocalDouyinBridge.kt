@@ -162,6 +162,8 @@ object LocalDouyinBridge {
         val serverReplyError = lastReply?.optString("error").orEmpty()
         val cause = lastException
         val message = when {
+            cause is ConnectException ->
+                "本机端口 127.0.0.1:$PORT 没有服务监听。请先打开抖音并保持它在后台运行，再回到爱播点击连接检测；不要强行停止抖音。若仍失败，请检查 LSPosed 是否启用本模块并勾选抖音主进程作用域。"
             cause != null -> "${cause.javaClass.simpleName}: ${cause.message.orEmpty()}"
             serverReplyError.isNotBlank() -> serverReplyError
             else -> "未收到抖音进程状态响应。"
@@ -213,10 +215,8 @@ object LocalDouyinBridge {
             throw QueryException("本机桥接响应超时：${e.message.orEmpty()}", e)
         } catch (e: ConnectException) {
             DiagnosticLog.add(context, "socket_error", "ConnectException: ${e.message.orEmpty()}")
-            throw QueryException(
-                "127.0.0.1:$PORT 连接被拒绝：抖音进程中的桥接服务当前没有监听。请先打开抖音并保持它在后台运行，再回到爱播点击连接检测；不要强行停止抖音。若仍失败，请检查 LSPosed 是否启用本模块并勾选抖音主进程作用域。",
-                e
-            )
+            // Let requestStatusWithPairing retry while the Douyin process finishes starting.
+            throw e
         } catch (e: Exception) {
             DiagnosticLog.add(context, "socket_error", "${e.javaClass.simpleName}: ${e.message.orEmpty()}")
             throw QueryException("本机桥接通信异常：${e.javaClass.simpleName}: ${e.message.orEmpty()}", e)
