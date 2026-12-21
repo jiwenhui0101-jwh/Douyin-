@@ -23,6 +23,9 @@ jobs:
           cat offline-license-project.part*.b64 | base64 --decode > offline-license-project.tar.gz
           echo "3b9f9702e08a074b2c03c2656434f6d99267bd6f8b56f02554e1d9cc5e7cac38  offline-license-project.tar.gz" | sha256sum --check -
           tar -xzf offline-license-project.tar.gz
+          # APK multidex entries must be at archive root, without a ./ prefix.
+          sed -i 's@\\./\\*\\.dex@*.dex@g' tools/build_licensed_apk.sh
+          grep -F 'zip -q -0 "$WORK/audience-unsigned.apk" *.dex' tools/build_licensed_apk.sh
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
