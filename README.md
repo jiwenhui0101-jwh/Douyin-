@@ -2,6 +2,21 @@
 
 本仓库为已上传的 **DouyinAudienceCounter 0.5.1** 客户端添加离线一机一码授权，并提供独立的安卓手机授权注册机。当前客户端构建版本为 **0.5.2**，包含外观自定义功能。
 
+## 最新构建（2026-12-21）
+
+- GitHub Actions Run #36：成功
+- 客户端 APK：`DouyinAudienceCounter-0.5.2-offline-licensed.apk`
+- 包名：`com.jiwenhui.audiencecounter`
+- versionCode：`11`
+- versionName：`0.5.2-offline-license-appearance`
+- 新增授权与外观代码位于 `classes4.dex`
+- 签名：APK Signature Scheme v2/v3 验证通过
+- 构建产物：`Aibo-0.5.2-Appearance-Offline-License-APKs`
+
+当前构建使用 `temporary-preview-key`，只供安装测试；正式商用前请配置长期签名 Secrets，并用固定 keystore 重建正式版。更换签名后，安装已有测试版的设备需先卸载再安装，之后才可使用相同签名持续覆盖更新。
+
+[查看 Run #36 构建记录](https://github.com/jiwenhui0101-jwh/Douyin-/actions/runs/50723065352)
+
 ## 外观自定义（0.5.2）
 
 用户可以在主界面底部打开“外观自定义”：
