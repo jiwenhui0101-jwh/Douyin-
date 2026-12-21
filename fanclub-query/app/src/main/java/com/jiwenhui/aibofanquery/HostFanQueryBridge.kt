@@ -452,20 +452,11 @@ object HostFanQueryBridge {
         }
 
         val handle = value.removePrefix("@").trim()
-        if (handle.matches(Regex("[A-Za-z0-9._-]{4,30}"))) {
-            // 先尝试旧公开资料接口，失败再调用抖音进程内的用户搜索。
-            val legacy = runCatching { fetchLegacyProfile("unique_id", handle) }.getOrNull()
-            if (legacy != null && legacy.optString("unique_id").equals(handle, true)) {
-                val uid = firstNonBlank(legacy.optString("uid"), legacy.optString("id_str"), legacy.optString("id"))
-                if (uid.isDigitsOnly()) {
-                    return UserIdentity(uid, legacy.optString("nickname"), legacy.optString("unique_id"), legacy.optString("sec_uid"))
-                }
-            }
-            return searchExactHandle(handle, loader)
-        }
 
+        // Numeric IDs must be checked before the general unique_id pattern,
+        // because an all-digit string also matches [A-Za-z0-9._-].
         if (handle.matches(Regex("[0-9]{6,20}"))) {
-            // 纯数字输入先核对它是否其实是数字抖音号/short_id，确认失败后才按数字 UID 处理。
+            // Prefer matching an official numeric Douyin ID/short_id, then fall back to a numeric UID.
             val legacy = runCatching { fetchLegacyProfile("unique_id", handle) }.getOrNull()
             if (legacy != null) {
                 val matched = legacy.optString("unique_id") == handle || legacy.optString("short_id") == handle
@@ -475,6 +466,18 @@ object HostFanQueryBridge {
                 }
             }
             return identityByUid(handle, token)
+        }
+
+        if (handle.matches(Regex("[A-Za-z0-9._-]{4,30}"))) {
+            // Try the legacy profile endpoint first, then Douyin's in-process search API.
+            val legacy = runCatching { fetchLegacyProfile("unique_id", handle) }.getOrNull()
+            if (legacy != null && legacy.optString("unique_id").equals(handle, true)) {
+                val uid = firstNonBlank(legacy.optString("uid"), legacy.optString("id_str"), legacy.optString("id"))
+                if (uid.isDigitsOnly()) {
+                    return UserIdentity(uid, legacy.optString("nickname"), legacy.optString("unique_id"), legacy.optString("sec_uid"))
+                }
+            }
+            return searchExactHandle(handle, loader)
         }
 
         throw IllegalArgumentException("无法识别输入。请填写抖音号、6–20 位数字 UID，或粘贴抖音主页分享链接。")
