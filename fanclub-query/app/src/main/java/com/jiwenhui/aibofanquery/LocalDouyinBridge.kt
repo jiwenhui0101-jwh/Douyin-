@@ -56,6 +56,8 @@ object LocalDouyinBridge {
             throw QueryException(message)
         }
         val response = request(secret, JSONObject().put("op", "query").put("input", input), context)
+        // Include the module-side events produced during this query, not only preflight status.
+        recordRemoteDiagnostics(context, response)
         if (!response.optBoolean("ok")) {
             val error = response.optString("error").ifBlank { "粉丝团查询失败。" }
             DiagnosticLog.add(context, "query", "remote_query_failed=$error")
