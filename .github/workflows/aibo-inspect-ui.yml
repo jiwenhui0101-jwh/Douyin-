@@ -1,0 +1,43 @@
+name: Inspect Aibo client UI classes
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'tools/aibo-inspect-trigger.txt'
+
+permissions:
+  contents: read
+
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Decompile original client classes
+        run: |
+          curl -fL --retry 3 https://github.com/skylot/jadx/releases/download/v1.5.7/jadx-1.5.7.zip -o /tmp/jadx.zip
+          mkdir -p /tmp/jadx
+          unzip -q /tmp/jadx.zip -d /tmp/jadx
+          /tmp/jadx/bin/jadx --show-bad-code -d decompiled input/DouyinAudienceCounter-0.5.1-Aibo.apk
+          mkdir -p inspect-out
+          for f in MainActivity.java FloatingIsland.java; do
+            find decompiled/sources -name "$f" -print -exec cp --parents {} inspect-out/ \;
+          done
+          find decompiled/sources/com/jiwenhui/audiencecounter -maxdepth 1 -type f -name '*.java' -print | sort
+          echo "=== MAIN ACTIVITY ==="
+          sed -n '1,280p' "$(find decompiled/sources -name MainActivity.java -print -quit)"
+          echo "=== FLOATING ISLAND ==="
+          sed -n '1,360p' "$(find decompiled/sources -name FloatingIsland.java -print -quit)"
+          cp decompiled/resources/AndroidManifest.xml inspect-out/AndroidManifest.xml 2>/dev/null || true
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Aibo-Decompiled-UI-Analysis
+          path: inspect-out/
+          if-no-files-found: error
+          retention-days: 7
