@@ -43,6 +43,16 @@ jobs:
           if force_version not in lines: lines.insert(lines.index(metadata) + 1, force_version)
           p.write_text(chr(10).join(lines) + chr(10))
           PY
+      - name: Inspect restored authorization sources
+        run: |
+          echo '=== FILES ==='
+          find LicenseGate/app/src -type f | sort
+          echo '=== AUTH / ERROR HANDLING MATCHES ==='
+          grep -RniE '激活码|授权码|license|activate|invalid|AlertDialog|Toast' LicenseGate/app/src/main --include='*.java' --include='*.kt' | head -n 180 || true
+          echo '=== MANIFEST ==='
+          sed -n '1,220p' LicenseGate/app/src/main/AndroidManifest.xml
+          echo '=== SIGNING SCRIPT REFERENCES ==='
+          grep -nE 'KEYSTORE|keytool|apksigner|temporary|preview|sign' tools/build_licensed_apk.sh
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -58,11 +68,11 @@ jobs:
           echo "$ANDROID_HOME/cmdline-tools/latest/bin" >> "$GITHUB_PATH"
           echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
           test -x "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
-          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$ANDROID_HOME" --licenses
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$ANDROID_HOME" "platforms;android-35" "build-tools;35.0.0"
           curl -fsSL https://github.com/iBotPeaches/Apktool/releases/download/v3.0.3/apktool_3.0.3.jar -o /usr/local/bin/apktool.jar
           echo "dbf930b076c6b9be08d57c449cacefc3bdd6b71ebd59b3066fc0e1f5b14f9423  /usr/local/bin/apktool.jar" | sha256sum --check -
-          printf '%s\n' '#!/usr/bin/env bash' 'exec java -jar /usr/local/bin/apktool.jar "$@"' | sudo tee /usr/local/bin/apktool >/dev/null
+          printf '%s\\n' '#!/usr/bin/env bash' 'exec java -jar /usr/local/bin/apktool.jar "$@"' | sudo tee /usr/local/bin/apktool >/dev/null
           sudo chmod +x /usr/local/bin/apktool
           apktool --version
       - name: Build independent mobile registrar APK
