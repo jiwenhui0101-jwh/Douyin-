@@ -313,6 +313,16 @@ private fun FanQueryScreen() {
                     Spacer(Modifier.width(6.dp))
                     Text("复制诊断日志")
                 }
+                OutlinedButton(
+                    onClick = {
+                        DiagnosticLog.clear(context)
+                        diagnostics = ""
+                        Toast.makeText(context, "旧诊断日志已清空。", Toast.LENGTH_SHORT).show()
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text("清空旧诊断日志")
+                }
                 if (diagnostics.isNotBlank()) {
                     Text(
                         "最近诊断记录（复制按钮会复制完整日志）：",
@@ -320,7 +330,7 @@ private fun FanQueryScreen() {
                         fontSize = 11.sp
                     )
                     Text(
-                        diagnostics.lines().takeLast(5).joinToString("\n"),
+                        diagnostics.lines().takeLast(12).joinToString("\n"),
                         color = Color(0xFF8993A9),
                         fontSize = 9.sp,
                         lineHeight = 12.sp
@@ -342,7 +352,7 @@ private fun FanQueryScreen() {
         }
 
         Text(
-            "Aibo Fan Query 0.2.1 · Root + LSPosed · Android 8.0+",
+            "Aibo Fan Query 0.2.3 · Root + LSPosed · Full Diagnostics",
             color = Color(0xFF70798D),
             fontSize = 11.sp,
             modifier = Modifier.align(Alignment.CenterHorizontally).padding(vertical = 4.dp)
