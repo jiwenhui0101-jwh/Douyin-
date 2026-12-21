@@ -29,6 +29,7 @@ public final class AppearanceSettingsActivity extends Activity {
     private TextView alphaValueLabel;
     private SeekBar alphaSeek;
     private Switch alphaSwitch;
+    private TextView overlayAccessibilityStatus;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -52,6 +53,24 @@ public final class AppearanceSettingsActivity extends Activity {
                 Color.rgb(180, 196, 216), false);
         intro.setPadding(0, dp(8), 0, dp(18));
         page.addView(intro);
+
+        LinearLayout autoAlignCard = card();
+        LinearLayout.LayoutParams autoAlignLp = matchWrap();
+        autoAlignLp.bottomMargin = dp(16);
+        page.addView(autoAlignCard, autoAlignLp);
+        autoAlignCard.addView(text("直播间人数位自动贴合", 17, Color.WHITE, true));
+        TextView autoAlignHint = text(
+                "开启后，爱播会在抖音直播间前台时识别右上角人数控件的位置和大小，让黑色人数条自动覆盖对齐。只读取人数控件的屏幕边界，不录屏、不识别聊天内容，也不会上传屏幕信息。未开启时使用屏幕比例定位，仍可手动拖动。",
+                12, Color.rgb(190, 204, 222), false);
+        autoAlignHint.setPadding(0, dp(7), 0, dp(12));
+        autoAlignCard.addView(autoAlignHint);
+        overlayAccessibilityStatus = text("", 13, Color.rgb(255, 199, 135), true);
+        overlayAccessibilityStatus.setPadding(0, 0, 0, dp(10));
+        autoAlignCard.addView(overlayAccessibilityStatus);
+        Button openAccessibility = button("前往系统无障碍设置");
+        openAccessibility.setOnClickListener(v -> AiboOverlayPositioning.openAccessibilitySettings(this));
+        autoAlignCard.addView(openAccessibility, matchWrap());
+        refreshOverlayAccessibilityStatus();
 
         LinearLayout imageCard = card();
         imageCard.addView(text("主界面背景", 17, Color.WHITE, true));
@@ -170,6 +189,21 @@ public final class AppearanceSettingsActivity extends Activity {
         Button back = button("完成");
         back.setOnClickListener(v -> finish());
         page.addView(back, matchWrap());
+    }
+
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        refreshOverlayAccessibilityStatus();
+    }
+
+    private void refreshOverlayAccessibilityStatus() {
+        if (overlayAccessibilityStatus == null) return;
+        boolean enabled = AiboOverlayPositioning.isAccessibilityEnabled(this);
+        overlayAccessibilityStatus.setText(enabled
+                ? "自动贴合：已开启"
+                : "自动贴合：未开启（当前使用屏幕比例定位）");
     }
 
     private void pickImage() {
