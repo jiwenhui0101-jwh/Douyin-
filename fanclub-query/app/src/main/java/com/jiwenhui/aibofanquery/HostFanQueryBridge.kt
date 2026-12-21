@@ -55,6 +55,7 @@ object HostFanQueryBridge {
         Thread(r, "AiboFanQueryWorker").apply { isDaemon = true }
     }
     private val started = AtomicBoolean(false)
+    private val serverLifecycleLock = Any()
 
     @Volatile private var pairedSecret: String? = null
     @Volatile private var captureEnabled = false
@@ -62,6 +63,11 @@ object HostFanQueryBridge {
     @Volatile private var capturedAt = 0L
     @Volatile private var hostLoader: ClassLoader? = null
     @Volatile private var listener: ServerSocket? = null
+    @Volatile private var serverThread: Thread? = null
+    @Volatile private var serverStartedAt: Long = 0L
+    @Volatile private var serverStartCount: Int = 0
+    @Volatile private var serverAcceptedCount: Long = 0L
+    @Volatile private var lastServerAcceptAt: Long = 0L
     @Volatile private var anchorUidCache: String? = null
 
     // Diagnostics deliberately exclude auth tokens, pairing secrets, UIDs and profile data.
@@ -155,6 +161,12 @@ object HostFanQueryBridge {
             .put("attachHookInstalled", attachHookInstalled)
             .put("attachInvoked", attachInvoked)
             .put("serverStatus", serverStatus)
+            .put("serverThreadAlive", serverThread?.isAlive == true)
+            .put("serverListenerBound", listener?.let { it.isBound && !it.isClosed } == true)
+            .put("serverStartCount", serverStartCount)
+            .put("serverAcceptedCount", serverAcceptedCount)
+            .put("serverUptimeSeconds", if (serverStartedAt > 0L && serverStatus.startsWith("listening_")) ((System.currentTimeMillis() - serverStartedAt) / 1000L) else JSONObject.NULL)
+            .put("lastServerAcceptAgeSeconds", if (lastServerAcceptAt > 0L) ((System.currentTimeMillis() - lastServerAcceptAt) / 1000L) else JSONObject.NULL)
             .put("pairReceiverReady", pairReceiverReady)
             .put("tokenHookStatus", tokenHookStatus)
             .put("byteDanceRetrofitHookStatus", byteDanceRetrofitHookStatus)
@@ -210,14 +222,9 @@ object HostFanQueryBridge {
     fun start(context: Context, loader: ClassLoader) {
         hostLoader = loader
         recordDiagnostic("bridge_start", "called")
-        if (!started.compareAndSet(false, true)) {
-            recordDiagnostic("bridge_start", "already_started")
-            return
-        }
         try {
-            registerPairReceiver(context)
-            serverStatus = "starting"
-            worker.execute { runServer() }
+            if (!pairReceiverReady) registerPairReceiver(context)
+            ensureServerRunning("application_attach")
         } catch (t: Throwable) {
             started.set(false)
             serverStatus = "start_failed"
@@ -236,6 +243,7 @@ object HostFanQueryBridge {
                     pairedSecret = secret
                     captureEnabled = true
                     recordDiagnostic("pair_received", "secret_length_valid=true")
+                    ensureServerRunning("pair_broadcast")
                 } else {
                     recordDiagnostic("pair_received", "rejected_secret_length=${secret.length}")
                 }
@@ -467,42 +475,100 @@ object HostFanQueryBridge {
         }
     }
 
+    /**
+     * Keep the loopback listener recoverable. A valid pairing broadcast is also a
+     * lightweight opportunity to restart the listener if its accept thread exited.
+     */
+    private fun ensureServerRunning(reason: String) {
+        synchronized(serverLifecycleLock) {
+            val currentThread = serverThread
+            val currentListener = listener
+            if (currentThread?.isAlive == true) {
+                recordDiagnostic(
+                    "server_recovery",
+                    "action=keep reason=$reason thread_alive=true listener_bound=${currentListener?.let { it.isBound && !it.isClosed } == true} status=$serverStatus"
+                )
+                return
+            }
+
+            runCatching { currentListener?.close() }
+            listener = null
+            started.set(true)
+            serverStatus = "starting"
+            serverStartCount += 1
+            val nextThread = Thread({ runServer() }, "AiboFanQueryServer").apply {
+                isDaemon = true
+            }
+            serverThread = nextThread
+            recordDiagnostic(
+                "server_recovery",
+                "action=start reason=$reason start_count=$serverStartCount previous_thread_alive=false"
+            )
+            nextThread.start()
+        }
+    }
+
     private fun runServer() {
-        val server = try {
-            ServerSocket().apply {
+        val currentThread = Thread.currentThread()
+        var boundServer: ServerSocket? = null
+        try {
+            val server = ServerSocket().apply {
                 reuseAddress = true
                 bind(InetSocketAddress(InetAddress.getByName("127.0.0.1"), PORT), 12)
             }
-        } catch (t: Throwable) {
-            serverStatus = "bind_failed"
-            started.set(false)
-            recordFailure("server_bind_127001_$PORT", t)
-            return
-        }
-        listener = server
-        serverStatus = "listening_127.0.0.1:$PORT"
-        recordDiagnostic("server", serverStatus)
-        while (!server.isClosed) {
-            val client = try {
-                server.accept()
-            } catch (e: SocketException) {
-                if (server.isClosed) break
-                recordFailure("server_accept_socket", e)
-                continue
-            } catch (t: Throwable) {
-                if (server.isClosed) break
-                recordFailure("server_accept", t)
-                runCatching { Thread.sleep(100) }
-                continue
-            }
-            runCatching { worker.execute { handleClient(client) } }
-                .onFailure {
-                    recordFailure("server_dispatch_client", it)
-                    runCatching { client.close() }
+            boundServer = server
+            synchronized(serverLifecycleLock) {
+                if (serverThread !== currentThread) {
+                    runCatching { server.close() }
+                    return
                 }
+                listener = server
+                serverStartedAt = System.currentTimeMillis()
+                serverStatus = "listening_127.0.0.1:$PORT"
+                recordDiagnostic("server", "$serverStatus thread_alive=true")
+            }
+
+            while (!server.isClosed) {
+                val client = try {
+                    server.accept()
+                } catch (e: SocketException) {
+                    if (server.isClosed) break
+                    recordFailure("server_accept_socket", e)
+                    continue
+                } catch (t: Throwable) {
+                    if (server.isClosed) break
+                    recordFailure("server_accept", t)
+                    runCatching { Thread.sleep(100) }
+                    continue
+                }
+                serverAcceptedCount += 1
+                lastServerAcceptAt = System.currentTimeMillis()
+                recordDiagnostic("server_client_accepted", "count=$serverAcceptedCount")
+                runCatching { worker.execute { handleClient(client) } }
+                    .onFailure {
+                        recordFailure("server_dispatch_client", it)
+                        runCatching { client.close() }
+                    }
+            }
+        } catch (t: Throwable) {
+            synchronized(serverLifecycleLock) {
+                if (serverThread === currentThread) serverStatus = "bind_failed"
+            }
+            recordFailure("server_bind_or_run_127001_$PORT", t)
+        } finally {
+            runCatching { boundServer?.close() }
+            synchronized(serverLifecycleLock) {
+                if (serverThread === currentThread) {
+                    listener = null
+                    if (serverStatus.startsWith("listening_") || serverStatus == "starting") {
+                        serverStatus = "stopped"
+                    }
+                    started.set(false)
+                    serverThread = null
+                    recordDiagnostic("server_thread_exit", "status=$serverStatus restart_ready=true")
+                }
+            }
         }
-        serverStatus = "stopped"
-        recordDiagnostic("server", "stopped")
     }
 
     private fun handleClient(socket: Socket) {
