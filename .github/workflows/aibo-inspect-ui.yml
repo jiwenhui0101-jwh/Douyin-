@@ -24,17 +24,18 @@ jobs:
           curl -fL --retry 3 https://github.com/skylot/jadx/releases/download/v1.5.7/jadx-1.5.7.zip -o /tmp/jadx.zip
           mkdir -p /tmp/jadx
           unzip -q /tmp/jadx.zip -d /tmp/jadx
-          /tmp/jadx/bin/jadx --show-bad-code -d decompiled input/DouyinAudienceCounter-0.5.1-Aibo.apk
+          /tmp/jadx/bin/jadx --show-bad-code -d decompiled input/DouyinAudienceCounter-0.5.1-Aibo.apk || echo "JADX completed with partial decompile output"
           mkdir -p inspect-out
-          for f in MainActivity.java FloatingIsland.java; do
-            find decompiled/sources -name "$f" -print -exec cp --parents {} inspect-out/ \;
-          done
-          find decompiled/sources/com/jiwenhui/audiencecounter -maxdepth 1 -type f -name '*.java' -print | sort
-          echo "=== MAIN ACTIVITY ==="
-          sed -n '1,280p' "$(find decompiled/sources -name MainActivity.java -print -quit)"
-          echo "=== FLOATING ISLAND ==="
-          sed -n '1,360p' "$(find decompiled/sources -name FloatingIsland.java -print -quit)"
+          cp -a decompiled/sources/com/jiwenhui/audiencecounter inspect-out/audiencecounter
           cp decompiled/resources/AndroidManifest.xml inspect-out/AndroidManifest.xml 2>/dev/null || true
+          echo "=== CLASS FILES ==="
+          find inspect-out -type f -print | sort
+          echo "=== MAIN ACTIVITY ==="
+          sed -n '1,360p' inspect-out/audiencecounter/MainActivity.java
+          echo "=== FLOATING ISLAND ==="
+          sed -n '1,500p' inspect-out/audiencecounter/FloatingIsland.java
+          echo "=== FILE SUMMARY ==="
+          du -ah inspect-out | sort -h | tail -20
       - uses: actions/upload-artifact@v4
         with:
           name: Aibo-Decompiled-UI-Analysis
