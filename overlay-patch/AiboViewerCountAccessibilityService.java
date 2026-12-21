@@ -4,6 +4,7 @@ import android.accessibilityservice.AccessibilityService;
 import android.accessibilityservice.AccessibilityServiceInfo;
 import android.graphics.Rect;
 import android.util.DisplayMetrics;
+import android.view.WindowManager;
 import android.view.accessibility.AccessibilityEvent;
 import android.view.accessibility.AccessibilityNodeInfo;
 
@@ -17,7 +18,7 @@ import java.util.regex.Pattern;
 public final class AiboViewerCountAccessibilityService extends AccessibilityService {
     private static final String DOUYIN_PACKAGE = "com.ss.android.ugc.aweme";
     private static final Pattern COUNT = Pattern.compile(
-            "^(?:在线(?:人数)?\\s*)?[0-9][0-9,]*(?:\\.[0-9]+)?\\s*(?:万|w)?$",
+            "^(?:在线(?:人数)?\\s*)?[0-9][0-9,]*(?:\\.[0-9]+)?\\s*(?:万|[wk])?$",
             Pattern.CASE_INSENSITIVE);
     private long lastScanAt;
     private int visited;
@@ -51,7 +52,9 @@ public final class AiboViewerCountAccessibilityService extends AccessibilityServ
         if (root == null) return;
         DisplayMetrics metrics = new DisplayMetrics();
         try {
-            getWindowManager().getDefaultDisplay().getRealMetrics(metrics);
+            WindowManager windowManager = (WindowManager) getSystemService(WINDOW_SERVICE);
+            if (windowManager == null) return;
+            windowManager.getDefaultDisplay().getRealMetrics(metrics);
             Candidate best = new Candidate();
             visited = 0;
             inspect(root, 0, metrics.widthPixels, metrics.heightPixels, best);
