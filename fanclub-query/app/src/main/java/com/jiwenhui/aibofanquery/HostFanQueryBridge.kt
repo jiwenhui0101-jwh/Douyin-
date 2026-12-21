@@ -63,6 +63,87 @@ object HostFanQueryBridge {
     @Volatile private var listener: ServerSocket? = null
     @Volatile private var anchorUidCache: String? = null
 
+    // Diagnostics deliberately exclude auth tokens, pairing secrets, UIDs and profile data.
+    @Volatile private var moduleProcessName: String = "unknown"
+    @Volatile private var packageReady: Boolean = false
+    @Volatile private var attachHookInstalled: Boolean = false
+    @Volatile private var attachInvoked: Boolean = false
+    @Volatile private var tokenHookStatus: String = "not_attempted"
+    @Volatile private var serverStatus: String = "not_started"
+    @Volatile private var pairReceiverReady: Boolean = false
+    @Volatile private var lastError: String = ""
+    @Volatile private var observedRequestCount: Long = 0L
+    @Volatile private var capturedTokenCount: Int = 0
+    private val diagnosticEvents = mutableListOf<String>()
+
+    fun recordModuleLoaded(processName: String) {
+        moduleProcessName = processName
+        recordDiagnostic("module_loaded", "process=$processName")
+    }
+
+    fun recordPackageReady(packageName: String) {
+        if (packageName == DOUYIN_PACKAGE) packageReady = true
+        recordDiagnostic("package_ready", "package=$packageName process=$moduleProcessName")
+    }
+
+    fun recordAttachHookInstalled(installed: Boolean) {
+        attachHookInstalled = installed
+        recordDiagnostic("attach_hook", if (installed) "installed" else "not_installed")
+    }
+
+    fun recordAttachInvoked() {
+        attachInvoked = true
+        recordDiagnostic("application_attach", "invoked")
+    }
+
+    fun recordTokenHookStatus(status: String) {
+        tokenHookStatus = status
+        recordDiagnostic("token_hook", status)
+    }
+
+    fun recordDiagnostic(event: String, detail: String = "") {
+        val safe = redactDiagnostic(detail).take(500)
+        val line = "${System.currentTimeMillis()} $event" + if (safe.isBlank()) "" else " $safe"
+        synchronized(diagnosticEvents) {
+            diagnosticEvents.add(line)
+            while (diagnosticEvents.size > 40) diagnosticEvents.removeAt(0)
+        }
+    }
+
+    fun recordFailure(stage: String, throwable: Throwable) {
+        val detail = "${throwable.javaClass.simpleName}: ${throwable.message.orEmpty()}"
+        lastError = "$stage: ${redactDiagnostic(detail).take(500)}"
+        recordDiagnostic("error", lastError)
+    }
+
+    private fun redactDiagnostic(value: String): String =
+        value.replace(
+            Regex("(?i)(x-tt-token|pair_secret|authorization|token)[=: ]+[^&\\s,]+"),
+            "$1=<redacted>"
+        )
+
+    private fun diagnosticsJson(): JSONObject {
+        val events = JSONArray()
+        synchronized(diagnosticEvents) {
+            diagnosticEvents.forEach { events.put(it) }
+        }
+        return JSONObject()
+            .put("processName", moduleProcessName)
+            .put("packageReady", packageReady)
+            .put("attachHookInstalled", attachHookInstalled)
+            .put("attachInvoked", attachInvoked)
+            .put("serverStatus", serverStatus)
+            .put("pairReceiverReady", pairReceiverReady)
+            .put("tokenHookStatus", tokenHookStatus)
+            .put("captureEnabled", captureEnabled)
+            .put("tokenReady", !capturedToken.isNullOrBlank())
+            .put("tokenAgeSeconds", if (capturedAt > 0L) ((System.currentTimeMillis() - capturedAt) / 1000L) else JSONObject.NULL)
+            .put("tokenCaptureCount", capturedTokenCount)
+            .put("observedRequestCount", observedRequestCount)
+            .put("lastError", lastError)
+            .put("events", events)
+    }
+
     private val deviceParams = linkedMapOf(
         "aid" to "1128",
         "app_name" to "aweme",
@@ -98,9 +179,21 @@ object HostFanQueryBridge {
 
     fun start(context: Context, loader: ClassLoader) {
         hostLoader = loader
-        if (!started.compareAndSet(false, true)) return
-        registerPairReceiver(context)
-        worker.execute { runServer() }
+        recordDiagnostic("bridge_start", "called")
+        if (!started.compareAndSet(false, true)) {
+            recordDiagnostic("bridge_start", "already_started")
+            return
+        }
+        try {
+            registerPairReceiver(context)
+            serverStatus = "starting"
+            worker.execute { runServer() }
+        } catch (t: Throwable) {
+            started.set(false)
+            serverStatus = "start_failed"
+            recordFailure("bridge_start", t)
+            throw t
+        }
     }
 
     fun captureEnabled(): Boolean = captureEnabled
@@ -112,20 +205,32 @@ object HostFanQueryBridge {
                 if (secret.length in 32..128) {
                     pairedSecret = secret
                     captureEnabled = true
+                    recordDiagnostic("pair_received", "secret_length_valid=true")
+                } else {
+                    recordDiagnostic("pair_received", "rejected_secret_length=${secret.length}")
                 }
             }
         }
         val filter = IntentFilter(ACTION_PAIR)
-        if (Build.VERSION.SDK_INT >= 33) {
-            context.registerReceiver(receiver, filter, Context.RECEIVER_EXPORTED)
-        } else {
-            @Suppress("DEPRECATION")
-            context.registerReceiver(receiver, filter)
+        try {
+            if (Build.VERSION.SDK_INT >= 33) {
+                context.registerReceiver(receiver, filter, Context.RECEIVER_EXPORTED)
+            } else {
+                @Suppress("DEPRECATION")
+                context.registerReceiver(receiver, filter)
+            }
+            pairReceiverReady = true
+            recordDiagnostic("pair_receiver", "registered")
+        } catch (t: Throwable) {
+            pairReceiverReady = false
+            recordFailure("pair_receiver_register", t)
+            throw t
         }
     }
 
     fun observeRequest(request: Any) {
         if (!captureEnabled) return
+        observedRequestCount++
         val headers = runCatching {
             request.javaClass.getMethod("headers").invoke(request)
         }.getOrNull() ?: return
@@ -140,26 +245,35 @@ object HostFanQueryBridge {
         if (!captureEnabled) return
         val token = value.orEmpty().trim()
         if (token.length in 40..4096) {
+            val firstCapture = capturedToken.isNullOrBlank()
             capturedToken = token
             capturedAt = System.currentTimeMillis()
+            capturedTokenCount++
+            if (firstCapture) recordDiagnostic("token_capture", "captured=true length=${token.length}")
         }
     }
 
     private fun runServer() {
-        val server = runCatching {
+        val server = try {
             ServerSocket().apply {
                 reuseAddress = true
                 bind(InetSocketAddress(InetAddress.getByName("127.0.0.1"), PORT), 12)
             }
-        }.getOrNull() ?: run {
+        } catch (t: Throwable) {
+            serverStatus = "bind_failed"
             started.set(false)
+            recordFailure("server_bind_127001_$PORT", t)
             return
         }
         listener = server
+        serverStatus = "listening_127.0.0.1:$PORT"
+        recordDiagnostic("server", serverStatus)
         while (!server.isClosed) {
             val client = runCatching { server.accept() }.getOrNull() ?: break
             worker.execute { handleClient(client) }
         }
+        serverStatus = "stopped"
+        recordDiagnostic("server", "stopped")
     }
 
     private fun handleClient(socket: Socket) {
@@ -169,8 +283,12 @@ object HostFanQueryBridge {
             val writer = BufferedWriter(OutputStreamWriter(client.getOutputStream(), Charsets.UTF_8))
             val line = reader.readLine()?.take(16_384) ?: return
             val response = try {
-                handleMessage(JSONObject(line))
+                val message = JSONObject(line)
+                observedRequestCount++
+                recordDiagnostic("ipc_request", "op=${message.optString("op", "unknown")}")
+                handleMessage(message)
             } catch (e: Exception) {
+                recordFailure("ipc_handle", e)
                 JSONObject().put("ok", false).put("error", e.message ?: "本机桥接请求失败")
             }
             writer.write(response.toString())
@@ -186,21 +304,32 @@ object HostFanQueryBridge {
             return JSONObject().put("ok", false).put("error", "本机配对未完成，请重新连接抖音。")
         }
         return when (message.optString("op")) {
-            "status" -> JSONObject()
-                .put("ok", true)
-                .put("paired", true)
-                .put("captureActive", captureEnabled)
-                .put("tokenReady", !capturedToken.isNullOrBlank())
-                .put("capturedAgoSeconds", if (capturedAt > 0) ((System.currentTimeMillis() - capturedAt) / 1000L) else JSONObject.NULL)
+            "status" -> {
+                recordDiagnostic("status_requested", "paired=true")
+                JSONObject()
+                    .put("ok", true)
+                    .put("paired", true)
+                    .put("captureActive", captureEnabled)
+                    .put("tokenReady", !capturedToken.isNullOrBlank())
+                    .put("capturedAgoSeconds", if (capturedAt > 0) ((System.currentTimeMillis() - capturedAt) / 1000L) else JSONObject.NULL)
+                    .put("diag", diagnosticsJson())
+            }
             "query" -> {
                 val token = capturedToken.orEmpty()
+                recordDiagnostic("query_requested", "input_type=${classifyInput(message.optString("input"))}")
                 if (token.isBlank()) {
+                    recordDiagnostic("query_blocked", "reason=no_captured_login_token")
                     JSONObject().put("ok", false).put(
                         "error",
-                        "还没有捕获到登录态。请保持抖音登录，在抖音内打开任意粉丝团/灯牌页面后，返回爱播点刷新连接。"
+                        "桥接已连接，但尚未捕获登录态。保持抖音登录，打开一次旭旭宝宝直播间的粉丝团/灯牌页面，再回到这里刷新连接。"
                     )
                 } else {
-                    queryFanClub(message.optString("input"), token)
+                    try {
+                        queryFanClub(message.optString("input"), token)
+                    } catch (t: Throwable) {
+                        recordFailure("fanclub_query", t)
+                        JSONObject().put("ok", false).put("error", t.message ?: t.javaClass.simpleName)
+                    }
                 }
             }
             else -> JSONObject().put("ok", false).put("error", "未知的本机桥接指令。")
@@ -222,10 +351,23 @@ object HostFanQueryBridge {
         val secUid: String
     )
 
+    private fun classifyInput(value: String): String = when {
+        value.contains("http://", true) || value.contains("https://", true) -> "douyin_url"
+        secUidPattern.matcher(value).find() -> "sec_uid_or_profile_url"
+        value.trim().removePrefix("@").matches(Regex("[0-9]{6,20}")) -> "numeric_douyin_id_or_uid"
+        value.trim().removePrefix("@").matches(Regex("[A-Za-z0-9._-]{4,30}")) -> "douyin_unique_id"
+        else -> "unrecognized"
+    }
+
     private fun queryFanClub(rawInput: String, token: String): JSONObject {
+        recordDiagnostic("query_stage", "resolve_target_identity")
         val loader = hostLoader ?: throw IllegalStateException("抖音进程尚未就绪，请重新打开抖音。")
         val identity = resolveIdentity(rawInput, token, loader)
+        recordDiagnostic("query_stage", "target_identity_resolved uid_digits=${identity.uid.length} nickname_present=${identity.nickname.isNotBlank()}")
+        recordDiagnostic("query_stage", "resolve_anchor_xuxu")
         val anchorUid = resolveAnchorUid(token, loader)
+        recordDiagnostic("query_stage", "anchor_resolved uid_digits=${anchorUid.length}")
+        recordDiagnostic("query_stage", "request_fandom_calendar")
         val calendar = requestDouyinJson(
             "$BASE_FANDOM/ent/fandom/user/calendar/?${queryParams(mapOf(
                 "business_id" to anchorUid,
@@ -239,8 +381,10 @@ object HostFanQueryBridge {
             throw IllegalStateException("取得旭旭宝宝粉丝团信息失败：${calendar.optString("status_msg").ifBlank { "状态码 $calendarCode" }}")
         }
         val fandomId = calendar.optString("fandom_id")
+        recordDiagnostic("fandom_calendar", "status=0 fandom_id_present=${fandomId.isNotBlank()}")
         if (fandomId.isBlank()) throw IllegalStateException("旭旭宝宝粉丝团 ID 为空，暂时无法查询。")
 
+        recordDiagnostic("query_stage", "request_target_fandom_membership_meta")
         val metaResponse = requestDouyinJson(
             "$BASE_FANDOM/ent/fandom/personal/meta/?${queryParams(mapOf(
                 "fandom_id" to fandomId,
@@ -262,7 +406,11 @@ object HostFanQueryBridge {
         val badgeStatus = badge?.optIntNullable("fans_badge_status")
         val level = badge?.optIntNullable("level")
         val member = (joinedDays ?: 0) > 0 || (medalCount ?: 0) > 0 || (badgeStatus ?: 0) > 0
-        val pay = runCatching { fetchPayGrade(identity.uid, token) }.getOrNull()
+        recordDiagnostic("fandom_meta", "status=0 meta_present=${metaResponse.has("personal_fandom_meta")} badge_present=${badge != null} level_present=${level != null} joined_days_present=${joinedDays != null} badge_status_present=${badgeStatus != null}")
+        val pay = runCatching { fetchPayGrade(identity.uid, token) }
+            .onFailure { recordFailure("pay_grade_optional", it) }
+            .getOrNull()
+        recordDiagnostic("query_result", "membership=$member level_present=${level != null} pay_level_present=${pay?.optIntNullable("payLevel") != null}")
 
         return JSONObject()
             .put("ok", true)
@@ -284,6 +432,7 @@ object HostFanQueryBridge {
 
     private fun resolveIdentity(raw: String, token: String, loader: ClassLoader): UserIdentity {
         val value = raw.trim()
+        recordDiagnostic("identity_input", "type=${classifyInput(value)} length=${value.length}")
         if (value.isBlank()) throw IllegalArgumentException("请输入对方的抖音号、UID 或主页/分享链接。")
 
         val secInText = secUidPattern.matcher(value)
@@ -481,7 +630,14 @@ object HostFanQueryBridge {
         val url = "https://www.iesdouyin.com/web/api/v2/user/info/?$kind=${urlEncode(value)}"
         return runCatching {
             val root = requestPlainJson(url)
-            if (root.optInt("status_code", -1) != 0) null else root.optJSONObject("user_info")
+            if (root.optInt("status_code", -1) != 0) {
+                recordDiagnostic("legacy_profile", "kind=$kind status=${root.optInt("status_code", -1)}")
+                null
+            } else {
+                root.optJSONObject("user_info")
+            }
+        }.onFailure {
+            recordDiagnostic("legacy_profile", "kind=$kind failed=${it.javaClass.simpleName}")
         }.getOrNull()
     }
 
@@ -577,8 +733,14 @@ object HostFanQueryBridge {
             val code = connection.responseCode
             val stream = if (code in 200..299) connection.inputStream else connection.errorStream
             val body = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
+            recordDiagnostic("api_response", "host=$originHost http=$code bytes=${body.length}")
             if (code !in 200..299) throw IllegalStateException("抖音接口 HTTP $code")
-            return JSONObject(body)
+            return JSONObject(body).also {
+                recordDiagnostic("api_json", "host=$originHost status=${it.optInt("status_code", -1)}")
+            }
+        } catch (t: Throwable) {
+            recordFailure("api_request_$originHost", t)
+            throw t
         } finally {
             connection.disconnect()
         }
