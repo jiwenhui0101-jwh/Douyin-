@@ -1,1 +1,1 @@
-Trigger smali inspection: use direct cp paths to avoid find -exec escaping.
+Trigger smali inspection with cp commands. (retry 3)
