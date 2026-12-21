@@ -1,8 +1,7 @@
 #!/usr/bin/env python3
-"""Increment the original Apktool versionInfo and synchronize it to the manifest."""
+"""Increment original apktool.yml versionInfo and sync it to the final manifest."""
 from pathlib import Path
 import json
-import re
 import sys
 import xml.etree.ElementTree as ET
 
@@ -34,9 +33,13 @@ while end < len(lines):
 section = lines[start:end]
 original_code = None
 for line in section[1:]:
-    match = re.match(r"^\\s*versionCode:\\s*['\\\"]?([0-9]+)", line)
-    if match:
-        original_code = int(match.group(1))
+    stripped = line.strip()
+    if stripped.startswith("versionCode:"):
+        raw_value = stripped.split(":", 1)[1].strip().strip("'\\\"")
+        try:
+            original_code = int(raw_value)
+        except ValueError:
+            raise SystemExit(f"apktool.yml versionCode is not numeric: {raw_value!r}")
         break
 if original_code is None:
     raise SystemExit("apktool.yml versionInfo has no numeric versionCode")
@@ -52,10 +55,10 @@ ET.ElementTree(xml_root).write(manifest, encoding="utf-8", xml_declaration=True)
 code_written = False
 name_written = False
 for index in range(1, len(section)):
-    if section[index].lstrip().startswith("versionCode:"):
+    if section[index].strip().startswith("versionCode:"):
         section[index] = f"  versionCode: {version_code}"
         code_written = True
-    elif section[index].lstrip().startswith("versionName:"):
+    elif section[index].strip().startswith("versionName:"):
         section[index] = f"  versionName: {json.dumps(version_name, ensure_ascii=False)}"
         name_written = True
 if not code_written:
@@ -64,7 +67,7 @@ if not name_written:
     section.append(f"  versionName: {json.dumps(version_name, ensure_ascii=False)}")
 
 lines[start:end] = section
-yaml_file.write_text("\\n".join(lines) + "\\n", encoding="utf-8")
+yaml_file.write_text(chr(10).join(lines) + chr(10), encoding="utf-8")
 print(
     f"Version metadata synchronized from original {original_code} to "
     f"versionCode={version_code}, versionName={version_name}."
