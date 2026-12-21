@@ -42,6 +42,18 @@ jobs:
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$ANDROID_HOME" "platforms;android-35" "build-tools;35.0.0"
           sudo apt-get update
           sudo apt-get install -y apktool
+      - name: Build independent mobile registrar APK
+        run: |
+          gradle --no-daemon --stacktrace --max-workers=2 -p LicenseRegistrar :app:assembleRelease
+          mkdir -p dist
+          cp LicenseRegistrar/app/build/outputs/apk/release/app-release.apk dist/AiboLicenseRegistrar.apk
+      - name: Upload registrar APK separately
+        uses: actions/upload-artifact@v4
+        with:
+          name: Aibo-License-Registrar
+          path: dist/AiboLicenseRegistrar.apk
+          if-no-files-found: error
+          retention-days: 30
       - name: Check exact source APK
         run: |
           test -s input/DouyinAudienceCounter-0.5.1-Aibo.apk
