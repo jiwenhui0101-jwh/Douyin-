@@ -92,8 +92,8 @@ class MainActivity : ComponentActivity() {
                 primary = Accent,
                 onPrimary = Ink,
                 secondary = Color(0xFF92A9FF),
-                background = Ink,
-                surface = Panel,
+                background = Ink.copy(alpha = 0.86f),
+                surface = Panel.copy(alpha = 0.94f),
                 onSurface = Color(0xFFF4F5F8),
                 onBackground = Color(0xFFF4F5F8),
                 error = Bad
@@ -122,7 +122,6 @@ private fun FanQueryScreen() {
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(Ink.copy(alpha = 0.84f))
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 18.dp, vertical = 22.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
