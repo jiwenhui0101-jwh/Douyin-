@@ -80,7 +80,7 @@ jobs:
             --out "$OUTPUT" "$INPUT"
           "$APKSIGNER" verify --verbose --print-certs "$OUTPUT" > "$RUNNER_TEMP/apk-cert.txt"
           grep -iF "f048c8033d225722bf1a841427d2a42f792861f30de68b96e80db58268fbd425" "$RUNNER_TEMP/apk-cert.txt"
-          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$OUTPUT" | grep -F "package: name='com.jiwenhui.aibofanquery' versionCode='2' versionName='0.2.1'"
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$OUTPUT" | grep -F "package: name='com.jiwenhui.aibofanquery' versionCode='3' versionName='0.2.1'"
           sha256sum "$OUTPUT" > dist/SHA256SUMS.txt
           rm -f "$KEYSTORE"
 
