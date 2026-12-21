@@ -97,7 +97,7 @@ public final class AiboOverlayPositioning {
             if (!TAG.equals(root.getTag())) {
                 root.removeAllViews();
                 LinearLayout.LayoutParams child = new LinearLayout.LayoutParams(
-                        ViewGroup.LayoutParams.MATCH_PARENT, View.LayoutParams.MATCH_PARENT);
+                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
                 root.addView(count, child);
                 root.setTag(TAG);
             }
@@ -183,10 +183,6 @@ public final class AiboOverlayPositioning {
             root.setMinimumHeight(params.height);
             manager.updateViewLayout(root, params);
         } catch (Exception ignored) { }
-    }
-
-    private static boolean isAccessibilityEnabled(Context context) {
-        return isAccessibilityEnabledInternal(context);
     }
 
     private static boolean isAccessibilityEnabledInternal(Context context) {
