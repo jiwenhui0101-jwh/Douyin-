@@ -919,31 +919,13 @@ object HostFanQueryBridge {
     private fun searchExactHandle(handle: String, loader: ClassLoader): UserIdentity {
         val root = searchUsers(handle, loader)
         val users = root.optJSONArray("users") ?: JSONArray()
-        val matches = mutableListOf<UserIdentity>()
         for (i in 0 until users.length()) {
             val user = users.optJSONObject(i) ?: continue
-            val identifiers = listOf(
-                user.optString("unique_id"),
-                user.optString("short_id"),
-                user.optString("display_id")
-            ).map { it.trim() }
-            val matchedId = identifiers.firstOrNull { it.equals(handle, true) } ?: continue
+            val uniqueId = firstNonBlank(user.optString("unique_id"), user.optString("display_id"))
+            if (!uniqueId.equals(handle, true)) continue
             val uid = firstNonBlank(user.optString("uid"), user.optString("id_str"), user.optString("id"))
             if (!uid.isDigitsOnly()) continue
-            matches.add(
-                UserIdentity(
-                    uid,
-                    user.optString("nickname"),
-                    firstNonBlank(user.optString("unique_id"), matchedId),
-                    user.optString("sec_uid")
-                )
-            )
-        }
-
-        val distinctMatches = matches.distinctBy { it.uid }
-        if (distinctMatches.size == 1) return distinctMatches.single()
-        if (distinctMatches.size > 1) {
-            throw IllegalArgumentException("这个数字匹配到多个账号，无法安全确定目标。请粘贴对方的抖音主页分享链接。")
+            return UserIdentity(uid, user.optString("nickname"), uniqueId, user.optString("sec_uid"))
         }
         throw IllegalArgumentException("抖音搜索没有找到抖音号完全匹配的账号。请检查抖音号是否正确，或改粘贴主页分享链接。")
     }
