@@ -43,8 +43,12 @@ if [[ ! -s "$KS" ]]; then
   echo "ERROR: decoded signing keystore is empty." >&2
   exit 8
 fi
+if ! keytool -list -keystore "$KS" -storepass "$ANDROID_KEYSTORE_PASSWORD" >/dev/null 2>&1; then
+  echo "ERROR: ANDROID_KEYSTORE_PASSWORD is incorrect for the decoded keystore. Re-copy the SECOND Value from the signing kit." >&2
+  exit 8
+fi
 if ! keytool -list -keystore "$KS" -storepass "$ANDROID_KEYSTORE_PASSWORD" -alias "$ANDROID_KEY_ALIAS" >/dev/null 2>&1; then
-  echo "ERROR: keystore/password/alias validation failed. Check the signing secrets." >&2
+  echo "ERROR: ANDROID_KEY_ALIAS was not found in the decoded keystore." >&2
   exit 8
 fi
 
