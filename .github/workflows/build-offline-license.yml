@@ -2,6 +2,7 @@ name: Build Aibo 0.5.4 adaptive viewer overlay release-signed APKs
 run-name: Aibo 0.5.4 release build · ${{ github.ref_name }}
 # Re-run release after signing secret correction.
 # Password inputs are whitespace-normalized by the build script.
+# Retry after correcting the two password secret fields.
 
 on:
   workflow_dispatch:
