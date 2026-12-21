@@ -560,7 +560,7 @@ object HostFanQueryBridge {
         val user = data.optJSONObject("user") ?: data
         val grade = user.optJSONObject("pay_grade") ?: JSONObject()
         return JSONObject()
-            .put("payLevel", grade.optIntOrNull("level") ?: JSONObject.NULL)
+            .put("payLevel", grade.optIntNullable("level") ?: JSONObject.NULL)
             .put("totalDiamonds", grade.optString("total_diamond_count").takeIf { it.isNotBlank() } ?: JSONObject.NULL)
     }
 
