@@ -1,4 +1,4 @@
-name: Build 0.5.1 offline-licensed APKs
+name: Build 0.5.2 appearance-customizable offline-licensed APKs
 
 on:
   workflow_dispatch:
@@ -91,11 +91,11 @@ jobs:
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           bash tools/build_licensed_apk.sh
-          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging dist/DouyinAudienceCounter-0.5.1-offline-licensed.apk | grep -F "package: name='com.jiwenhui.audiencecounter' versionCode='10' versionName='0.5.1-offline-license'" >/dev/null
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging dist/DouyinAudienceCounter-0.5.2-offline-licensed.apk | grep -F "package: name='com.jiwenhui.audiencecounter' versionCode='11' versionName='0.5.2-offline-license-appearance'" >/dev/null
       - name: Upload installable APKs and checksums
         uses: actions/upload-artifact@v4
         with:
-          name: Aibo-0.5.1-Offline-License-APKs
+          name: Aibo-0.5.2-Appearance-Offline-License-APKs
           path: dist/*
           if-no-files-found: error
           retention-days: 30
