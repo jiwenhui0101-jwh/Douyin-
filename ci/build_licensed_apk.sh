@@ -27,8 +27,26 @@ mkdir -p "$WORK" "$DIST"
 rm -rf "$DECODED"
 KS="$WORK/release.keystore"
 trap 'rm -f "$KS"' EXIT
-printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$KS"
-keytool -list -keystore "$KS" -storepass "$ANDROID_KEYSTORE_PASSWORD" -alias "$ANDROID_KEY_ALIAS" >/dev/null
+# Normalize pasted line breaks/spaces, then validate without ever printing the secret.
+KEYSTORE_B64_CLEAN="$(printf '%s' "$ANDROID_KEYSTORE_BASE64" | tr -d '[:space:]')"
+if [[ ! "$KEYSTORE_B64_CLEAN" =~ ^[A-Za-z0-9+/]*={0,2}$ ]] || (( ${#KEYSTORE_B64_CLEAN} % 4 != 0 )); then
+  echo "ERROR: ANDROID_KEYSTORE_BASE64 is incomplete or contains non-Base64 characters. Re-copy the entire value into that GitHub secret." >&2
+  exit 8
+fi
+if ! printf '%s' "$KEYSTORE_B64_CLEAN" | base64 --decode > "$KS"; then
+  rm -f "$KS"
+  echo "ERROR: ANDROID_KEYSTORE_BASE64 could not be decoded. Re-copy the full Base64 value." >&2
+  exit 8
+fi
+unset KEYSTORE_B64_CLEAN
+if [[ ! -s "$KS" ]]; then
+  echo "ERROR: decoded signing keystore is empty." >&2
+  exit 8
+fi
+if ! keytool -list -keystore "$KS" -storepass "$ANDROID_KEYSTORE_PASSWORD" -alias "$ANDROID_KEY_ALIAS" >/dev/null 2>&1; then
+  echo "ERROR: keystore/password/alias validation failed. Check the signing secrets." >&2
+  exit 8
+fi
 
 apktool d -f "$INPUT" -o "$DECODED"
 python3 "$ROOT/tools/patch_manifest.py" "$DECODED"
