@@ -1,5 +1,6 @@
 package com.jiwenhui.aibofanquery
 
+import android.app.BroadcastOptions
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -140,7 +141,7 @@ object LocalDouyinBridge {
     private fun requestStatusWithPairing(context: Context, secret: String): JSONObject {
         var lastException: Exception? = null
         for (attempt in 1..3) {
-            context.sendBroadcast(
+            sendBridgeBroadcast(context,
                 Intent(ACTION_PAIR)
                     .setPackage(DOUYIN_PACKAGE)
                     .putExtra("pair_secret", secret)
@@ -215,7 +216,7 @@ object LocalDouyinBridge {
             }
             registered = true
 
-            appContext.sendBroadcast(
+            sendBridgeBroadcast(appContext,
                 Intent(ACTION_COMMAND)
                     .setPackage(DOUYIN_PACKAGE)
                     .putExtra("pair_secret", secret)
@@ -248,6 +249,22 @@ object LocalDouyinBridge {
             throw QueryException("应用间广播桥接异常：${e.javaClass.simpleName}: ${e.message.orEmpty()}", e)
         } finally {
             if (registered) runCatching { appContext.unregisterReceiver(receiver) }
+        }
+    }
+
+    /**
+     * Android 14+ can defer runtime-registered broadcasts while the target app is cached.
+     * Request immediate delivery for the short-lived Douyin IPC command channel.
+     */
+    private fun sendBridgeBroadcast(context: Context, intent: Intent) {
+        if (Build.VERSION.SDK_INT >= 34) {
+            val options = BroadcastOptions.makeBasic()
+                .setDeferralPolicy(BroadcastOptions.DEFERRAL_POLICY_NONE)
+            context.sendBroadcast(intent, null, options.toBundle())
+            DiagnosticLog.add(context, "broadcast_policy", "deferral=none api=${Build.VERSION.SDK_INT}")
+        } else {
+            context.sendBroadcast(intent)
+            DiagnosticLog.add(context, "broadcast_policy", "deferral=platform_default api=${Build.VERSION.SDK_INT}")
         }
     }
 
