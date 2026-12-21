@@ -35,9 +35,8 @@ public final class AiboOverlayPositioning {
         if (island == null) return;
         islandRef = new WeakReference<>(island);
         styleIsland(island);
-        if (!isAccessibilityEnabled(contextOf(island))) {
-            applyFallback(island);
-        }
+        // Establish a safe initial position; a matching accessibility node will refine it immediately.
+        applyFallback(island);
     }
 
     public static void onIslandUpdated(Object island) {
