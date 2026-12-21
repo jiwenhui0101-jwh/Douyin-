@@ -25,11 +25,9 @@ jobs:
           cat offline-license-project.part*.b64 | base64 --decode > offline-license-project.tar.gz
           echo "5ec43d9af0154b8a69afdf1120914c01fba0249382369390f47ccff8c549a6e1  offline-license-project.tar.gz" | sha256sum --check -
           tar -xzf offline-license-project.tar.gz
-          # Overlay the latest owner-controlled appearance settings sources.
           cp appearance-patch/AiboAppearance.java LicenseGate/app/src/main/java/com/jiwenhui/audiencecounter/AiboAppearance.java
           cp appearance-patch/AppearanceSettingsActivity.java LicenseGate/app/src/main/java/com/jiwenhui/audiencecounter/AppearanceSettingsActivity.java
           cp appearance-patch/patch_appearance_smali.py tools/patch_appearance_smali.py
-          # Verify that injected DEX files are archived at the APK root.
           grep -F 'zip -q -0 "$WORK/audience-unsigned.apk" *.dex' tools/build_licensed_apk.sh
           python3 - <<'PY'
           from pathlib import Path
@@ -45,14 +43,12 @@ jobs:
           PY
       - name: Inspect restored authorization sources
         run: |
-          echo '=== FILES ==='
-          find LicenseGate/app/src -type f | sort
-          echo '=== AUTH / ERROR HANDLING MATCHES ==='
-          grep -RniE '激活码|授权码|license|activate|invalid|AlertDialog|Toast' LicenseGate/app/src/main --include='*.java' --include='*.kt' | head -n 180 || true
-          echo '=== MANIFEST ==='
-          sed -n '1,220p' LicenseGate/app/src/main/AndroidManifest.xml
-          echo '=== SIGNING SCRIPT REFERENCES ==='
-          grep -nE 'KEYSTORE|keytool|apksigner|temporary|preview|sign' tools/build_licensed_apk.sh
+          echo '=== LICENSE ACTIVITY ==='
+          cat LicenseGate/app/src/main/java/com/jiwenhui/audiencecounter/LicenseActivity.java
+          echo '=== LICENSE VERIFIER ==='
+          cat LicenseGate/app/src/main/java/com/jiwenhui/audiencecounter/LicenseVerifier.java
+          echo '=== SIGNING SCRIPT ==='
+          sed -n '1,115p' tools/build_licensed_apk.sh
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -68,11 +64,11 @@ jobs:
           echo "$ANDROID_HOME/cmdline-tools/latest/bin" >> "$GITHUB_PATH"
           echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
           test -x "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
-          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses || true
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$ANDROID_HOME" "platforms;android-35" "build-tools;35.0.0"
           curl -fsSL https://github.com/iBotPeaches/Apktool/releases/download/v3.0.3/apktool_3.0.3.jar -o /usr/local/bin/apktool.jar
           echo "dbf930b076c6b9be08d57c449cacefc3bdd6b71ebd59b3066fc0e1f5b14f9423  /usr/local/bin/apktool.jar" | sha256sum --check -
-          printf '%s\\n' '#!/usr/bin/env bash' 'exec java -jar /usr/local/bin/apktool.jar "$@"' | sudo tee /usr/local/bin/apktool >/dev/null
+          printf '%s\n' '#!/usr/bin/env bash' 'exec java -jar /usr/local/bin/apktool.jar "$@"' | sudo tee /usr/local/bin/apktool >/dev/null
           sudo chmod +x /usr/local/bin/apktool
           apktool --version
       - name: Build independent mobile registrar APK
