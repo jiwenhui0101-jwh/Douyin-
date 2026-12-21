@@ -6,7 +6,7 @@ INPUT="${1:-$ROOT/input/DouyinAudienceCounter-0.5.1-Aibo.apk}"
 DIST="${2:-$ROOT/dist}"
 WORK="$ROOT/build/patch-work"
 DECODED="$WORK/decoded"
-APK_NAME="DouyinAudienceCounter-0.5.3-offline-licensed.apk"
+APK_NAME="DouyinAudienceCounter-0.5.4-adaptive-viewer-overlay.apk"
 EXPECTED_CERT_SHA256="f048c8033d225722bf1a841427d2a42f792861f30de68b96e80db58268fbd425"
 
 if [[ ! -f "$INPUT" ]]; then
@@ -32,6 +32,7 @@ keytool -list -keystore "$KS" -storepass "$ANDROID_KEYSTORE_PASSWORD" -alias "$A
 
 apktool d -f "$INPUT" -o "$DECODED"
 python3 "$ROOT/tools/patch_manifest.py" "$DECODED"
+python3 "$ROOT/overlay-patch/patch_manifest_accessibility.py" "$DECODED"
 python3 "$ROOT/ci/update_apktool_version.py" "$DECODED"
 python3 "$ROOT/ci/set_client_version.py" "$DECODED"
 python3 "$ROOT/tools/patch_appearance_smali.py" "$DECODED"
@@ -81,7 +82,7 @@ printf '%s\n' "$VERIFY_OUTPUT" | grep -F "Signer #1 certificate SHA-256 digest: 
 }
 
 BADGING="$("$BUILD_TOOLS/aapt" dump badging "$DIST/$APK_NAME")"
-printf '%s\n' "$BADGING" | grep -F "package: name='com.jiwenhui.audiencecounter' versionCode='12' versionName='0.5.3-offline-license-appearance'" >/dev/null || {
+printf '%s\n' "$BADGING" | grep -F "package: name='com.jiwenhui.audiencecounter' versionCode='13' versionName='0.5.4-adaptive-viewer-overlay'" >/dev/null || {
   echo "ERROR: final APK package/version metadata does not match the expected release version." >&2
   printf '%s\n' "$BADGING" | head -5 >&2
   exit 5
@@ -92,7 +93,7 @@ cp "$ROOT/LicenseRegistrar/app/build/outputs/apk/release/app-release.apk" "$DIST
 {
   printf 'Signing mode: fixed owner release keystore\n'
   printf 'Release certificate SHA-256: %s\n' "$EXPECTED_CERT_SHA256"
-  printf 'Customer APK version: 0.5.3 / versionCode 12\n'
+  printf 'Customer APK version: 0.5.4 / versionCode 13\n'
 } > "$DIST/BUILD-NOTES.txt"
 sha256sum "$DIST"/*.apk > "$DIST/SHA256SUMS"
 ls -lh "$DIST"
