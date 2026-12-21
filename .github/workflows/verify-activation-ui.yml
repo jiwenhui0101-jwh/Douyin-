@@ -31,6 +31,7 @@ jobs:
           cp license-patch/LicenseActivity.java LicenseGate/app/src/main/java/com/jiwenhui/audiencecounter/LicenseActivity.java
           cp overlay-patch/AiboOverlayPositioning.java LicenseGate/app/src/main/java/com/jiwenhui/audiencecounter/AiboOverlayPositioning.java
           cp overlay-patch/AiboViewerCountAccessibilityService.java LicenseGate/app/src/main/java/com/jiwenhui/audiencecounter/AiboViewerCountAccessibilityService.java
+          cat overlay-patch/proguard-rules.pro >> LicenseGate/app/proguard-rules.pro
           grep -F 'setTitle("激活码不正确")' LicenseGate/app/src/main/java/com/jiwenhui/audiencecounter/LicenseActivity.java
           grep -F 'showActivationError(error)' LicenseGate/app/src/main/java/com/jiwenhui/audiencecounter/LicenseActivity.java
 
