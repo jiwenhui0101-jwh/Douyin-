@@ -35,7 +35,7 @@ original_code = None
 for line in section[1:]:
     stripped = line.strip()
     if stripped.startswith("versionCode:"):
-        raw_value = stripped.split(":", 1)[1].strip().strip("'\\\"")
+        raw_value = stripped.split(":", 1)[1].strip().strip(chr(39) + chr(34))
         try:
             original_code = int(raw_value)
         except ValueError:
