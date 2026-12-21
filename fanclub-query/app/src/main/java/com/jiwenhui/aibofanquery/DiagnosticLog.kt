@@ -41,7 +41,7 @@ object DiagnosticLog {
             .getString(KEY_LOG, "").orEmpty()
     } catch (t: Throwable) {
         Log.e(TAG, "Unable to read diagnostic events", t)
-        "[诊断日志读取失败：\${t.javaClass.simpleName}]"
+        "[诊断日志读取失败：${t.javaClass.simpleName}]"
     }
 
     fun clear(context: Context) {
@@ -54,11 +54,11 @@ object DiagnosticLog {
     }
 
     fun selfTest(context: Context): String {
-        val marker = "write_read_\${System.currentTimeMillis()}"
+        val marker = "write_read_${System.currentTimeMillis()}"
         add(context, "self_test", marker)
         val current = read(context)
         return if (current.contains(marker)) {
-            "日志写入和读取正常（当前 \${current.length} 个字符）。"
+            "日志写入和读取正常（当前 ${current.length} 个字符）。"
         } else {
             "日志自检失败：写入后没有读到本次测试记录。"
         }
