@@ -126,14 +126,6 @@ object HostFanQueryBridge {
 
     fun observeRequest(request: Any) {
         if (!captureEnabled) return
-        val urlObject = runCatching {
-            request.javaClass.getMethod("url").invoke(request)
-        }.getOrNull() ?: return
-        val host = runCatching {
-            urlObject.javaClass.getMethod("host").invoke(urlObject).toString()
-        }.getOrNull().orEmpty().lowercase()
-        if (host != "fandom.starplaylet.com" && host != "webcast.amemv.com") return
-
         val headers = runCatching {
             request.javaClass.getMethod("headers").invoke(request)
         }.getOrNull() ?: return
@@ -141,7 +133,13 @@ object HostFanQueryBridge {
             headers.javaClass.getMethod("get", String::class.java)
                 .invoke(headers, "X-Tt-Token") as? String
         }.getOrNull().orEmpty()
-        if (token.length >= 40 && token.length <= 4096) {
+        captureToken(token)
+    }
+
+    fun captureToken(value: String?) {
+        if (!captureEnabled) return
+        val token = value.orEmpty().trim()
+        if (token.length in 40..4096) {
             capturedToken = token
             capturedAt = System.currentTimeMillis()
         }
