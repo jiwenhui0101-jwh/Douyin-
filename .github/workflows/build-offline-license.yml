@@ -6,7 +6,7 @@ on:
     branches: [main]
     paths:
       - 'input/**'
-      - 'offline-license-project.part*.b64'
+      - 'offline-license-project.v4.part*.b64'
       - 'ci/**'
       - '.github/workflows/build-offline-license.yml'
 
@@ -21,8 +21,8 @@ jobs:
       - uses: actions/checkout@v4
       - name: Reassemble and verify offline license source bundle
         run: |
-          cat offline-license-project.part*.b64 | base64 --decode > offline-license-project.tar.gz
-          echo "5ec43d9af0154b8a69afdf1120914c01fba0249382369390f47ccff8c549a6e1  offline-license-project.tar.gz" | sha256sum --check -
+          cat offline-license-project.v4.part*.b64 | base64 --decode > offline-license-project.tar.gz
+          echo "7479bd7990388d8a433e8697acc86adb2ab51b96c826ae4eb6bef9354960dfa8  offline-license-project.tar.gz" | sha256sum --check -
           tar -xzf offline-license-project.tar.gz
           # Verify that injected DEX files are archived at the APK root.
           grep -F 'zip -q -0 "$WORK/audience-unsigned.apk" *.dex' tools/build_licensed_apk.sh
