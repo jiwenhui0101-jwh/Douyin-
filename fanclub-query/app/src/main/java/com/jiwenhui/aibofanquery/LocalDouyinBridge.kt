@@ -143,6 +143,8 @@ object LocalDouyinBridge {
                     .putExtra("pair_secret", secret)
             )
             DiagnosticLog.add(context, "pair", "pair broadcast sent attempt=$attempt")
+            // Give a backgrounded Douyin process a brief window to receive the pairing broadcast.
+            Thread.sleep(200)
             try {
                 val reply = request(secret, JSONObject().put("op", "status"), context)
                 lastReply = reply
@@ -160,13 +162,15 @@ object LocalDouyinBridge {
             } catch (e: Exception) {
                 lastException = e
             }
-            if (attempt < 8) Thread.sleep(250)
+            if (attempt < 8) Thread.sleep((150L + attempt * 100L).coerceAtMost(900L))
         }
         val serverReplyError = lastReply?.optString("error").orEmpty()
         val cause = lastException
         val message = when {
             cause is ConnectException ->
-                "本机端口 127.0.0.1:$PORT 没有服务监听。请先打开抖音并保持它在后台运行，再回到爱播点击连接检测；不要强行停止抖音。若仍失败，请检查 LSPosed 是否启用本模块并勾选抖音主进程作用域。"
+                "本机端口 127.0.0.1:$PORT 连接被拒绝。请确认抖音正在运行，并在 LSPosed 中启用本模块的抖音主进程作用域。"
+            cause is SocketTimeoutException ->
+                "本机端口 127.0.0.1:$PORT 连续连接超时。抖音后台进程可能暂时休眠或服务尚未就绪；请先把抖音切到前台，再回爱播重试。"
             cause != null -> "${cause.javaClass.simpleName}: ${cause.message.orEmpty()}"
             serverReplyError.isNotBlank() -> serverReplyError
             else -> "未收到抖音进程状态响应。"
@@ -197,11 +201,24 @@ object LocalDouyinBridge {
 
     private fun request(secret: String, message: JSONObject, context: Context): JSONObject {
         val socket = Socket()
+        var connected = false
         try {
             DiagnosticLog.add(context, "socket", "connect_start host=127.0.0.1 port=$PORT op=${message.optString("op")}")
-            socket.connect(InetSocketAddress("127.0.0.1", PORT), 2_500)
+            try {
+                socket.connect(InetSocketAddress("127.0.0.1", PORT), 2_500)
+                connected = true
+                DiagnosticLog.add(context, "socket", "connected host=127.0.0.1 port=$PORT")
+            } catch (e: SocketTimeoutException) {
+                DiagnosticLog.add(context, "socket_connect_timeout", "SocketTimeoutException: ${e.message.orEmpty()}")
+                // Keep this exception unwrapped so requestStatusWithPairing can retry the connection.
+                throw e
+            } catch (e: ConnectException) {
+                DiagnosticLog.add(context, "socket_error", "ConnectException: ${e.message.orEmpty()}")
+                // Keep this exception unwrapped so requestStatusWithPairing can retry.
+                throw e
+            }
+
             socket.soTimeout = 90_000
-            DiagnosticLog.add(context, "socket", "connected host=127.0.0.1 port=$PORT")
             val payload = JSONObject(message.toString()).put("secret", secret)
             val writer = socket.getOutputStream().bufferedWriter(Charsets.UTF_8)
             writer.write(payload.toString())
@@ -214,11 +231,10 @@ object LocalDouyinBridge {
         } catch (e: QueryException) {
             throw e
         } catch (e: SocketTimeoutException) {
-            DiagnosticLog.add(context, "socket_error", "SocketTimeoutException: ${e.message.orEmpty()}")
-            throw QueryException("本机桥接响应超时：${e.message.orEmpty()}", e)
+            if (!connected) throw e
+            DiagnosticLog.add(context, "socket_read_timeout", "SocketTimeoutException: ${e.message.orEmpty()}")
+            throw QueryException("已连接抖音本机桥接，但等待响应超时：${e.message.orEmpty()}", e)
         } catch (e: ConnectException) {
-            DiagnosticLog.add(context, "socket_error", "ConnectException: ${e.message.orEmpty()}")
-            // Let requestStatusWithPairing retry while the Douyin process finishes starting.
             throw e
         } catch (e: Exception) {
             DiagnosticLog.add(context, "socket_error", "${e.javaClass.simpleName}: ${e.message.orEmpty()}")

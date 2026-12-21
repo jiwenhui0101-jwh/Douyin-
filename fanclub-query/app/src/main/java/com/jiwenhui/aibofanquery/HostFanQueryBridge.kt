@@ -17,6 +17,7 @@ import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.net.ServerSocket
 import java.net.Socket
+import java.net.SocketException
 import java.net.URI
 import java.net.URL
 import java.net.URLEncoder
@@ -410,8 +411,16 @@ object HostFanQueryBridge {
             recordDiagnostic("token_not_captured", "reason=untrusted_host host=$host")
             return
         }
+        if (!isTrustedFanHost(host)) {
+            lastCaptureResult = "ignored_non_fandom_host"
+            recordDiagnostic("token_not_captured", "reason=non_fandom_host host=$host")
+            return
+        }
         captureToken(token, host, safePath)
     }
+
+    private fun isTrustedFanHost(host: String): Boolean =
+        host == "fandom.starplaylet.com" || host.endsWith(".starplaylet.com")
 
     private fun isTrustedDouyinHost(host: String): Boolean =
         host == "fandom.starplaylet.com" ||
@@ -429,7 +438,7 @@ object HostFanQueryBridge {
             lastCaptureResult = "capture_not_enabled"
             return
         }
-        if (!isTrustedDouyinHost(sourceHost)) {
+        if (!isTrustedFanHost(sourceHost)) {
             lastCaptureResult = "rejected_untrusted_host"
             recordDiagnostic("token_not_captured", "reason=untrusted_host host=$sourceHost")
             return
@@ -474,8 +483,23 @@ object HostFanQueryBridge {
         serverStatus = "listening_127.0.0.1:$PORT"
         recordDiagnostic("server", serverStatus)
         while (!server.isClosed) {
-            val client = runCatching { server.accept() }.getOrNull() ?: break
-            worker.execute { handleClient(client) }
+            val client = try {
+                server.accept()
+            } catch (e: SocketException) {
+                if (server.isClosed) break
+                recordFailure("server_accept_socket", e)
+                continue
+            } catch (t: Throwable) {
+                if (server.isClosed) break
+                recordFailure("server_accept", t)
+                runCatching { Thread.sleep(100) }
+                continue
+            }
+            runCatching { worker.execute { handleClient(client) } }
+                .onFailure {
+                    recordFailure("server_dispatch_client", it)
+                    runCatching { client.close() }
+                }
         }
         serverStatus = "stopped"
         recordDiagnostic("server", "stopped")
