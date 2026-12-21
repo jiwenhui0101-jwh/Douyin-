@@ -99,17 +99,11 @@ private fun FanQueryScreen() {
     val context = androidx.compose.ui.platform.LocalContext.current
     val scope = rememberCoroutineScope()
     var input by remember { mutableStateOf("") }
-    var token by remember { mutableStateOf("") }
-    var tokenExpanded by remember { mutableStateOf(false) }
-    var showToken by remember { mutableStateOf(false) }
+    var connectionStatus by remember { mutableStateOf("尚未连接抖音") }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf("") }
     var info by remember { mutableStateOf("") }
     var result by remember { mutableStateOf<FanQueryResult?>(null) }
-
-    LaunchedEffect(Unit) {
-        token = withContext(Dispatchers.IO) { TokenVault.load(context) }
-    }
 
     Column(
         modifier = Modifier
@@ -151,7 +145,7 @@ private fun FanQueryScreen() {
                 Text("查询目标", color = SoftText, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                 Text("旭旭宝宝", fontSize = 21.sp, fontWeight = FontWeight.Bold)
                 Text("抖音号  @${DouyinApi.ANCHOR_DOUYIN_ID}", color = Accent, fontSize = 13.sp)
-                Text("目标已固定，不会误查成其他主播。", color = SoftText, fontSize = 12.sp)
+                Text("主播 UID 会根据抖音号自动解析，不再依赖硬编码数字。", color = SoftText, fontSize = 12.sp)
             }
         }
 
@@ -175,7 +169,7 @@ private fun FanQueryScreen() {
                         Text("输入数字 UID、抖音号，或粘贴主页/分享链接", color = SoftText)
                     },
                     supportingText = {
-                        Text("支持数字 UID；主页链接中含 sec_uid 时也会自动识别。", color = SoftText)
+                        Text("支持抖音号、数字 UID、个人主页链接和抖音分享短链；会自动解析数字 UID。", color = SoftText)
                     },
                     shape = RoundedCornerShape(12.dp)
                 )
@@ -186,33 +180,17 @@ private fun FanQueryScreen() {
                         result = null
                         if (input.isBlank()) {
                             error = "请先输入要查询的抖音用户。"
-                        } else if (token.isBlank()) {
-                            tokenExpanded = true
-                            error = "请先配置本机抖音查询凭证。"
                         } else {
                             busy = true
                             scope.launch {
                                 try {
-                                    val raw = input.trim()
                                     val found = withContext(Dispatchers.IO) {
-                                        when {
-                                            DouyinApi.isDirectUid(raw) ->
-                                                DouyinApi.queryByUid(raw, token)
-                                            DouyinApi.extractSecUid(raw) != null ->
-                                                DouyinApi.queryBySecUid(
-                                                    DouyinApi.extractSecUid(raw)!!, token
-                                                )
-                                            raw.contains("v.douyin.com", ignoreCase = true) -> {
-                                                val sec = DouyinApi.resolveShortLink(raw)
-                                                    ?: throw QueryException("分享短链解析失败。请打开分享链接后复制用户主页长链接，或直接填写数字 UID。")
-                                                DouyinApi.queryBySecUid(sec, token)
-                                            }
-                                            else -> DouyinApi.queryByHandle(raw, token)
-                                        }
+                                        LocalDouyinBridge.query(context, input.trim())
                                     }
                                     result = found
+                                    connectionStatus = "已连接抖音，查询完成。"
                                 } catch (e: Exception) {
-                                    error = e.message ?: "查询失败，请检查网络与抖音凭证。"
+                                    error = e.message ?: "查询失败，请检查抖音连接状态。"
                                 } finally {
                                     busy = false
                                 }
@@ -263,74 +241,51 @@ private fun FanQueryScreen() {
                         tint = Accent
                     )
                     Spacer(Modifier.width(8.dp))
-                    Text("本机查询凭证", fontWeight = FontWeight.Bold, fontSize = 16.sp)
-                    Spacer(Modifier.weight(1f))
-                    TextButton(onClick = { tokenExpanded = !tokenExpanded }) {
-                        Text(if (tokenExpanded) "收起" else if (token.isBlank()) "设置" else "已设置")
-                    }
+                    Text("本机抖音自动连接", fontWeight = FontWeight.Bold, fontSize = 16.sp)
                 }
                 Text(
-                    "抖音接口需要有效登录态。凭证只保存在这台手机，并由 Android Keystore 加密；不会上传到本项目服务器，也不会写进 GitHub。",
+                    "需要 Root + LSPosed，并在 LSPosed 中启用本模块、勾选抖音作用域。连接后由抖音进程本机完成只读查询；原始登录凭证只在抖音进程内存中使用，不会传到爱播 APK。",
                     color = SoftText,
                     fontSize = 12.sp,
                     lineHeight = 18.sp
                 )
-                if (tokenExpanded) {
-                    OutlinedTextField(
-                        value = token,
-                        onValueChange = { token = it },
-                        modifier = Modifier.fillMaxWidth(),
-                        label = { Text("X-Tt-Token") },
-                        placeholder = { Text("在此粘贴自己的抖音登录凭证") },
-                        singleLine = true,
-                        visualTransformation = if (showToken) VisualTransformation.None else PasswordVisualTransformation(),
-                        trailingIcon = {
-                            TextButton(onClick = { showToken = !showToken }) {
-                                Text(if (showToken) "隐藏" else "显示")
-                            }
-                        },
-                        shape = RoundedCornerShape(12.dp)
-                    )
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Button(
-                            onClick = {
-                                scope.launch {
-                                    try {
-                                        withContext(Dispatchers.IO) { TokenVault.save(context, token) }
-                                        info = "查询凭证已加密保存在本机。"
-                                        error = ""
-                                        tokenExpanded = false
-                                    } catch (e: Exception) {
-                                        error = e.message ?: "保存凭证失败。"
-                                    }
+                Button(
+                    onClick = {
+                        busy = true
+                        error = ""
+                        scope.launch {
+                            try {
+                                connectionStatus = withContext(Dispatchers.IO) {
+                                    LocalDouyinBridge.connect(context)
                                 }
-                            },
-                            enabled = token.length >= 40,
-                            colors = ButtonDefaults.buttonColors(containerColor = Accent, contentColor = Ink)
-                        ) {
-                            androidx.compose.material3.Icon(Icons.Default.Lock, contentDescription = null)
-                            Spacer(Modifier.width(6.dp))
-                            Text("加密保存")
-                        }
-                        OutlinedButton(
-                            onClick = {
-                                scope.launch {
-                                    withContext(Dispatchers.IO) { TokenVault.clear(context) }
-                                    token = ""
-                                    info = "本机凭证已清除。"
-                                }
+                                info = connectionStatus
+                            } catch (e: Exception) {
+                                connectionStatus = "尚未连接"
+                                error = e.message ?: "连接抖音失败。"
+                            } finally {
+                                busy = false
                             }
-                        ) {
-                            Text("清除")
                         }
-                    }
-                    Text(
-                        "注意：请只填写你本人抖音账号的凭证，不要把 token 发给别人或发到聊天中。当前版本不会自动从抖音 App 提取登录态。",
-                        color = Accent,
-                        fontSize = 11.sp,
-                        lineHeight = 16.sp
-                    )
+                    },
+                    enabled = !busy,
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = ButtonDefaults.buttonColors(containerColor = Accent, contentColor = Ink)
+                ) {
+                    androidx.compose.material3.Icon(Icons.Default.Refresh, contentDescription = null)
+                    Spacer(Modifier.width(6.dp))
+                    Text("连接 / 刷新抖音登录态")
                 }
+                Text(
+                    connectionStatus,
+                    color = if (connectionStatus.startsWith("已连接")) Good else Accent,
+                    fontSize = 12.sp
+                )
+                Text(
+                    "首次连接：先在 LSPosed 启用模块并重启抖音，再打开抖音内的粉丝团或灯牌页面，最后回到这里刷新连接。",
+                    color = SoftText,
+                    fontSize = 11.sp,
+                    lineHeight = 16.sp
+                )
             }
         }
 
@@ -347,7 +302,7 @@ private fun FanQueryScreen() {
         }
 
         Text(
-            "Aibo Fan Query 0.1.0 · Android 8.0 及以上",
+            "Aibo Fan Query 0.2.0 · Root + LSPosed · Android 8.0+",
             color = Color(0xFF70798D),
             fontSize = 11.sp,
             modifier = Modifier.align(Alignment.CenterHorizontally).padding(vertical = 4.dp)
