@@ -84,7 +84,7 @@ class ModuleMain : XposedModule() {
             HostFanQueryBridge.recordDiagnostic("request_hook", "install_skipped reason=already_attempted")
             return
         }
-        val requestClassName = "okhttp3.Request\\$Builder"
+        val requestClassName = "okhttp3.Request\$Builder"
         HostFanQueryBridge.recordDiagnostic(
             "request_hook",
             "install_start class=$requestClassName loader=${loader.javaClass.name}"
@@ -120,4 +120,5 @@ class ModuleMain : XposedModule() {
             HostFanQueryBridge.recordTokenHookStatus("install_failed:${it.javaClass.simpleName}")
             HostFanQueryBridge.recordFailure("install_okhttp_request_hook", it)
         }
-    }}
+    }
+}
