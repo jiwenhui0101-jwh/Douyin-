@@ -365,7 +365,7 @@ private fun FanQueryScreen() {
         }
 
         Text(
-            "Aibo Fan Query 0.2.7 · Root + LSPosed · Server Auto Recovery",
+            "Aibo Fan Query 0.2.8 · Broadcast IPC · Fandom API Refresh",
             color = Color(0xFF70798D),
             fontSize = 11.sp,
             modifier = Modifier.align(Alignment.CenterHorizontally).padding(vertical = 4.dp)
@@ -400,7 +400,7 @@ private fun QueryResultCard(data: FanQueryResult) {
             Text("UID：${data.uid}", color = SoftText, fontSize = 12.sp)
             Divider(color = Color(0xFF343B50))
             Text(
-                if (data.isMember) "已确认加入旭旭宝宝粉丝团" else "接口未查到加入记录",
+                if (data.isMember) "已确认加入旭旭宝宝粉丝团" else if ((data.lightMedalCount ?: 0) > 0 || (data.badgeStatus ?: 0) > 0 || data.level != null) "检测到灯牌资料，但未确认加入粉丝团" else "接口未查到加入记录",
                 color = if (data.isMember) Good else SoftText,
                 fontSize = 17.sp,
                 fontWeight = FontWeight.Bold
