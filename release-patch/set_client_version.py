@@ -6,8 +6,8 @@ import sys
 import xml.etree.ElementTree as ET
 
 ANDROID = "{http://schemas.android.com/apk/res/android}"
-VERSION_CODE = 12
-VERSION_NAME = "0.5.3-offline-license-appearance"
+VERSION_CODE = 13
+VERSION_NAME = "0.5.4-adaptive-viewer-overlay"
 
 if len(sys.argv) != 2:
     raise SystemExit("usage: set_client_version.py <decoded-apk-dir>")
