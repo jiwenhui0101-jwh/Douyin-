@@ -1,1 +1,1 @@
-Temporary trigger for inspecting the existing Aibo client UI classes. No APK files are changed by this workflow. Retry with partial JADX output enabled.
+Trigger another inspection run: include MainActivity and FloatingIsland smali as well as Java sources.
