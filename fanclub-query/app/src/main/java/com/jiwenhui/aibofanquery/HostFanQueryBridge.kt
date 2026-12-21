@@ -39,8 +39,11 @@ import java.util.regex.Pattern
  */
 object HostFanQueryBridge {
     const val ACTION_PAIR = "com.jiwenhui.aibofanquery.action.PAIR_LOCAL_BRIDGE"
+    const val ACTION_COMMAND = "com.jiwenhui.aibofanquery.action.COMMAND_LOCAL_BRIDGE"
+    const val ACTION_RESULT = "com.jiwenhui.aibofanquery.action.RESULT_LOCAL_BRIDGE"
     const val PORT = 19462
     private const val DOUYIN_PACKAGE = "com.ss.android.ugc.aweme"
+    private const val AIBO_PACKAGE = "com.jiwenhui.aibofanquery"
     private const val BASE_FANDOM = "https://fandom.starplaylet.com"
     private const val BASE_WEBCAST = "https://webcast.amemv.com"
     private const val USER_SEARCH_PATH = "/aweme/v1/discover/search/"
@@ -160,6 +163,7 @@ object HostFanQueryBridge {
             .put("packageReady", packageReady)
             .put("attachHookInstalled", attachHookInstalled)
             .put("attachInvoked", attachInvoked)
+            .put("bridgeTransport", "broadcast")
             .put("serverStatus", serverStatus)
             .put("serverThreadAlive", serverThread?.isAlive == true)
             .put("serverListenerBound", listener?.let { it.isBound && !it.isClosed } == true)
@@ -223,8 +227,13 @@ object HostFanQueryBridge {
         hostLoader = loader
         recordDiagnostic("bridge_start", "called")
         try {
-            if (!pairReceiverReady) registerPairReceiver(context)
-            ensureServerRunning("application_attach")
+            if (started.compareAndSet(false, true)) {
+                if (!pairReceiverReady) registerPairReceiver(context.applicationContext ?: context)
+                serverStatus = "broadcast_ready"
+                recordDiagnostic("bridge_transport", "mode=explicit_broadcast_request_reply")
+            } else {
+                recordDiagnostic("bridge_start", "already_started")
+            }
         } catch (t: Throwable) {
             started.set(false)
             serverStatus = "start_failed"
@@ -238,18 +247,33 @@ object HostFanQueryBridge {
     private fun registerPairReceiver(context: Context) {
         val receiver = object : BroadcastReceiver() {
             override fun onReceive(ctx: Context?, intent: Intent?) {
-                val secret = intent?.getStringExtra("pair_secret").orEmpty()
-                if (secret.length in 32..128) {
-                    pairedSecret = secret
-                    captureEnabled = true
-                    recordDiagnostic("pair_received", "secret_length_valid=true")
-                    ensureServerRunning("pair_broadcast")
-                } else {
-                    recordDiagnostic("pair_received", "rejected_secret_length=${secret.length}")
+                when (intent?.action) {
+                    ACTION_PAIR -> {
+                        val secret = intent.getStringExtra("pair_secret").orEmpty()
+                        if (secret.length in 32..128) {
+                            val current = pairedSecret
+                            if (current.isNullOrBlank() || constantTimeEquals(current, secret)) {
+                                pairedSecret = secret
+                                captureEnabled = true
+                                recordDiagnostic("pair_received", "secret_length_valid=true")
+                            } else {
+                                recordDiagnostic("pair_received", "rejected_existing_pair_mismatch=true")
+                            }
+                        } else {
+                            recordDiagnostic("pair_received", "rejected_secret_length=${secret.length}")
+                        }
+                    }
+                    ACTION_COMMAND -> {
+                        val app = ctx?.applicationContext ?: ctx
+                        if (app != null && intent != null) dispatchBroadcastCommand(app, intent)
+                    }
                 }
             }
         }
-        val filter = IntentFilter(ACTION_PAIR)
+        val filter = IntentFilter().apply {
+            addAction(ACTION_PAIR)
+            addAction(ACTION_COMMAND)
+        }
         try {
             if (Build.VERSION.SDK_INT >= 33) {
                 context.registerReceiver(receiver, filter, Context.RECEIVER_EXPORTED)
@@ -263,6 +287,62 @@ object HostFanQueryBridge {
             pairReceiverReady = false
             recordFailure("pair_receiver_register", t)
             throw t
+        }
+    }
+
+    /**
+     * Explicit broadcast request/response IPC. Authentication uses the app-generated
+     * pairing secret; the Douyin token never leaves this process.
+     */
+    private fun dispatchBroadcastCommand(context: Context, intent: Intent) {
+        val secret = intent.getStringExtra("pair_secret").orEmpty()
+        val requestId = intent.getStringExtra("request_id").orEmpty()
+        val payload = intent.getStringExtra("payload").orEmpty()
+        if (secret.length !in 32..128 || requestId.isBlank() || payload.isBlank() || payload.length > 32_768) {
+            recordDiagnostic("broadcast_command_rejected", "reason=invalid_fields request_id_present=${requestId.isNotBlank()} payload_length=${payload.length}")
+            return
+        }
+
+        val current = pairedSecret
+        if (!current.isNullOrBlank() && !constantTimeEquals(current, secret)) {
+            recordDiagnostic("broadcast_command_rejected", "reason=pair_secret_mismatch")
+            return
+        }
+        pairedSecret = secret
+        captureEnabled = true
+
+        val op = runCatching { JSONObject(payload).optString("op", "unknown") }.getOrDefault("invalid")
+        recordDiagnostic("broadcast_command_received", "op=$op request_id_present=true")
+        runCatching {
+            worker.execute {
+                val response = try {
+                    ipcRequestCount++
+                    recordDiagnostic("ipc_request", "count=$ipcRequestCount op=$op transport=broadcast")
+                    handleMessage(JSONObject(payload).put("secret", secret))
+                } catch (t: Throwable) {
+                    recordFailure("broadcast_ipc_handle", t)
+                    JSONObject().put("ok", false).put("error", t.message ?: "本机广播桥接请求失败")
+                }
+
+                context.sendBroadcast(
+                    Intent(ACTION_RESULT)
+                        .setPackage(AIBO_PACKAGE)
+                        .putExtra("request_id", requestId)
+                        .putExtra("pair_secret", secret)
+                        .putExtra("payload", response.toString())
+                )
+                recordDiagnostic("broadcast_reply_sent", "op=$op ok=${response.optBoolean("ok")}")
+            }
+        }.onFailure {
+            recordFailure("broadcast_dispatch", it)
+            val response = JSONObject().put("ok", false).put("error", "抖音进程无法调度广播查询任务。")
+            context.sendBroadcast(
+                Intent(ACTION_RESULT)
+                    .setPackage(AIBO_PACKAGE)
+                    .putExtra("request_id", requestId)
+                    .putExtra("pair_secret", secret)
+                    .putExtra("payload", response.toString())
+            )
         }
     }
 
@@ -704,8 +784,11 @@ object HostFanQueryBridge {
         val medalCount = meta.optIntNullable("light_medal_cnt")
         val badgeStatus = badge?.optIntNullable("fans_badge_status")
         val level = badge?.optIntNullable("level")
-        val member = (joinedDays ?: 0) > 0 || (medalCount ?: 0) > 0 || (badgeStatus ?: 0) > 0
-        recordDiagnostic("fandom_meta", "status=0 meta_present=${metaResponse.has("personal_fandom_meta")} badge_present=${badge != null} level_present=${level != null} joined_days_present=${joinedDays != null} badge_status_present=${badgeStatus != null}")
+        // Separate confirmed membership from a badge-only record.
+        val isAnchor = identity.uid == anchorUid
+        val member = (joinedDays ?: 0) > 0 || isAnchor
+        val badgeOnly = !member && ((medalCount ?: 0) > 0 || badge != null)
+        recordDiagnostic("fandom_meta", "status=0 meta_present=${metaResponse.has("personal_fandom_meta")} badge_present=${badge != null} level_present=${level != null} joined_days_present=${joinedDays != null} badge_status_present=${badgeStatus != null} is_anchor=$isAnchor badge_only=$badgeOnly")
         val pay = runCatching { fetchPayGrade(identity.uid, token) }
             .onFailure { recordFailure("pay_grade_optional", it) }
             .getOrNull()
@@ -718,6 +801,7 @@ object HostFanQueryBridge {
             .put("uniqueId", identity.uniqueId)
             .put("secUid", identity.secUid)
             .put("isMember", member)
+            .put("badgeOnly", badgeOnly)
             .put("level", level ?: JSONObject.NULL)
             .put("clubName", badge?.optString("club_name").orEmpty())
             .put("joinedDays", joinedDays ?: JSONObject.NULL)
