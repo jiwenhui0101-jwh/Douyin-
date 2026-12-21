@@ -18,17 +18,17 @@
 
 0 天代表永久授权，1–36500 天代表按天授权。每份授权绑定一个设备码。客户 APK 仅内置 RSA 公钥；私钥经 AES-256-GCM 加密后保存在注册机 APK 资产中，解密密码不写入仓库。
 
-## 尚需加入原始 APK
+## 原始 APK 与构建状态
 
-**当前 GitHub 仓库尚未包含 APK 二进制。** 将本次对话中已上传的原始文件添加到：
+原始文件已上传到：
 
 input/DouyinAudienceCounter-0.5.1-Aibo.apk
 
-唯一接受的 SHA-256：
+SHA-256：
 
 825a1e3dbe7cb35d61dc2c6fcf0bb4996a39a8f3e75f7c4ad9d53fccf7a9dc8b
 
-上传后，运行 Actions 中的 **Build 0.5.1 offline-licensed APKs**。构建工作流会拒绝版本或文件内容不匹配的 APK，并将两个结果作为 Actions Artifacts 保存：
+本次 GitHub Actions 已通过原始 APK 的 SHA-256 核验，正在执行客户版授权改造。成功后，工作流会将两个 APK 作为 Actions Artifacts 保存：
 
 - DouyinAudienceCounter-0.5.1-offline-licensed.apk
 - AiboLicenseRegistrar.apk
