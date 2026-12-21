@@ -204,30 +204,37 @@ object DouyinApi {
     }
 
     private fun fetchUserLookup(uid: String, token: String): UserLookup {
-        val json = getJson(
-            payGradeUrl(uid),
-            token,
-            "fandom.starplaylet.com"
-        )
-        val code = json.optInt("status_code", -1)
-        if (code != 0) throw statusException(code, json.optString("status_msg"))
-        val data = json.optJSONObject("data") ?: json
-        val user = data.optJSONObject("user")
-            ?: if (data.has("id") || data.has("id_str")) data else JSONObject()
-        if (user.length() == 0) {
-            throw QueryException("抖音用户资料接口没有返回目标用户。请检查数字 UID 是否正确。")
+        // Pay-grade/profile fields are optional enrichment. Do not let a failure
+        // here prevent the independent fan-club membership endpoint from running.
+        return try {
+            val json = getJson(
+                payGradeUrl(uid),
+                token,
+                "fandom.starplaylet.com"
+            )
+            if (json.optInt("status_code", -1) != 0) {
+                return UserLookup(uid, "", "", "", null, null)
+            }
+            val data = json.optJSONObject("data") ?: json
+            val user = data.optJSONObject("user")
+                ?: if (data.has("id") || data.has("id_str")) data else JSONObject()
+            if (user.length() == 0) {
+                UserLookup(uid, "", "", "", null, null)
+            } else {
+                val grade = user.optJSONObject("pay_grade") ?: JSONObject()
+                val uidValue = firstNonBlank(user.optString("id_str"), user.optString("id"), uid)
+                UserLookup(
+                    uid = uidValue,
+                    nickname = user.optString("nickname"),
+                    uniqueId = user.optString("unique_id"),
+                    secUid = user.optString("sec_uid"),
+                    payLevel = grade.optIntOrNull("level"),
+                    totalDiamonds = grade.optLongString("total_diamond_count")
+                )
+            }
+        } catch (_: Exception) {
+            UserLookup(uid, "", "", "", null, null)
         }
-        val grade = user.optJSONObject("pay_grade") ?: JSONObject()
-        val avatar = user.optJSONObject("avatar_medium") ?: user.optJSONObject("avatar_thumb") ?: JSONObject()
-        val uidValue = firstNonBlank(user.optString("id_str"), user.optString("id"), uid)
-        return UserLookup(
-            uid = uidValue,
-            nickname = user.optString("nickname"),
-            uniqueId = user.optString("unique_id"),
-            secUid = user.optString("sec_uid"),
-            payLevel = grade.optIntOrNull("level"),
-            totalDiamonds = grade.optLongString("total_diamond_count")
-        )
     }
 
     private fun fetchLegacyProfile(secUid: String): JSONObject {
