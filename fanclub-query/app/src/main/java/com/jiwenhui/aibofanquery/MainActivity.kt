@@ -365,7 +365,7 @@ private fun FanQueryScreen() {
         }
 
         Text(
-            "Aibo Fan Query 0.2.8 · Broadcast IPC · Fandom API Refresh",
+            "Aibo Fan Query 0.2.9 · Numeric ID Resolution Fix",
             color = Color(0xFF70798D),
             fontSize = 11.sp,
             modifier = Modifier.align(Alignment.CenterHorizontally).padding(vertical = 4.dp)
