@@ -1,0 +1,50 @@
+name: Inspect Aibo floating-island source
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/inspect-overlay-source.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Install Apktool
+        run: |
+          curl -fsSL https://github.com/iBotPeaches/Apktool/releases/download/v3.0.3/apktool_3.0.3.jar -o /usr/local/bin/apktool.jar
+          echo "dbf930b076c6b9be08d57c449cacefc3bdd6b71ebd59b3066fc0e1f5b14f9423  /usr/local/bin/apktool.jar" | sha256sum --check -
+          printf '%s\n' '#!/usr/bin/env bash' 'exec java -jar /usr/local/bin/apktool.jar "$@"' | sudo tee /usr/local/bin/apktool >/dev/null
+          sudo chmod +x /usr/local/bin/apktool
+
+      - name: Decode original app and collect overlay classes
+        run: |
+          test -s input/DouyinAudienceCounter-0.5.1-Aibo.apk
+          apktool d -f input/DouyinAudienceCounter-0.5.1-Aibo.apk -o build/aibo-decoded
+          mkdir -p inspect
+          cp build/aibo-decoded/AndroidManifest.xml inspect/
+          find build/aibo-decoded -path '*/com/jiwenhui/audiencecounter/FloatingIsland.smali' -print -quit | xargs -r -I{} cp {} inspect/FloatingIsland.smali
+          find build/aibo-decoded -path '*/com/jiwenhui/audiencecounter/MainActivity.smali' -print -quit | xargs -r -I{} cp {} inspect/MainActivity.smali
+          test -s inspect/FloatingIsland.smali
+          test -s inspect/MainActivity.smali
+          echo "Collected original manifest and floating-island classes."
+          wc -l inspect/*
+
+      - name: Upload overlay source inspection
+        uses: actions/upload-artifact@v4
+        with:
+          name: Aibo-FloatingIsland-Source
+          path: inspect/*
+          if-no-files-found: error
+          retention-days: 3
