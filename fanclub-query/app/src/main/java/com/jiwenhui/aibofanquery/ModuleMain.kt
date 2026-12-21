@@ -80,54 +80,44 @@ class ModuleMain : XposedModule() {
      * token 不会离开抖音进程；仅在用户从查询 APK 显式配对后才开始缓存。
      */
     private fun hookOkHttpRequestBuild(loader: ClassLoader) {
-        if (!tokenHooked.compareAndSet(false, true)) return
-        val builder = runCatching {
-            Class.forName("okhttp3.Request\$Builder", false, loader)
-        }.getOrElse {
-            tokenHooked.set(false)
-            HostFanQueryBridge.recordTokenHookStatus("okhttp_builder_not_found:${it.javaClass.simpleName}")
+        if (!tokenHooked.compareAndSet(false, true)) {
+            HostFanQueryBridge.recordDiagnostic("request_hook", "install_skipped reason=already_attempted")
             return
         }
-        val build: Method = runCatching { builder.getDeclaredMethod("build") }.getOrElse {
+        val requestClassName = "okhttp3.Request\\$Builder"
+        HostFanQueryBridge.recordDiagnostic(
+            "request_hook",
+            "install_start class=$requestClassName loader=${loader.javaClass.name}"
+        )
+        val builder = runCatching {
+            Class.forName(requestClassName, false, loader)
+        }.getOrElse {
             tokenHooked.set(false)
-            HostFanQueryBridge.recordTokenHookStatus("request_build_method_not_found")
+            HostFanQueryBridge.recordTokenHookStatus("builder_not_found:${it.javaClass.simpleName}")
+            HostFanQueryBridge.recordFailure("load_okhttp_request_builder", it)
+            return
+        }
+        val build: Method = runCatching {
+            builder.getDeclaredMethod("build")
+        }.getOrElse {
+            tokenHooked.set(false)
+            HostFanQueryBridge.recordTokenHookStatus("build_method_not_found")
             HostFanQueryBridge.recordFailure("find_okhttp_build", it)
             return
         }
-
         runCatching {
             hook(build).intercept { chain ->
                 val request = chain.proceed()
-                if (HostFanQueryBridge.captureEnabled()) {
-                    runCatching { HostFanQueryBridge.observeRequest(request) }
-                        .onFailure { HostFanQueryBridge.recordFailure("observe_okhttp_request", it) }
-                }
+                runCatching { HostFanQueryBridge.observeRequest(request) }
+                    .onFailure { HostFanQueryBridge.recordFailure("observe_okhttp_request", it) }
                 request
             }
-
-            var headerHooks = 0
-            for (method in builder.declaredMethods.filter {
-                (it.name == "header" || it.name == "addHeader") &&
-                    it.parameterTypes.size == 2 &&
-                    it.parameterTypes[0] == String::class.java &&
-                    it.parameterTypes[1] == String::class.java
-            }) {
-                hook(method).intercept { chain ->
-                    val headerName = chain.getArg(0) as? String
-                    val headerValue = chain.getArg(1) as? String
-                    val result = chain.proceed()
-                    if (headerName.equals("X-Tt-Token", ignoreCase = true) && HostFanQueryBridge.captureEnabled()) {
-                        HostFanQueryBridge.captureToken(headerValue)
-                    }
-                    result
-                }
-                headerHooks++
-            }
-            HostFanQueryBridge.recordTokenHookStatus("installed build_hook=true header_hooks=$headerHooks")
+            HostFanQueryBridge.recordTokenHookStatus(
+                "installed class=${builder.name} method=build loader=${loader.javaClass.simpleName}"
+            )
         }.onFailure {
             tokenHooked.set(false)
             HostFanQueryBridge.recordTokenHookStatus("install_failed:${it.javaClass.simpleName}")
-            HostFanQueryBridge.recordFailure("install_okhttp_token_hooks", it)
+            HostFanQueryBridge.recordFailure("install_okhttp_request_hook", it)
         }
-    }
-}
+    }}
