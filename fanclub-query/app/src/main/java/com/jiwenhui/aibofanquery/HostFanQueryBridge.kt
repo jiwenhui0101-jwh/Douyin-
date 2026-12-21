@@ -72,8 +72,15 @@ object HostFanQueryBridge {
     @Volatile private var serverStatus: String = "not_started"
     @Volatile private var pairReceiverReady: Boolean = false
     @Volatile private var lastError: String = ""
+    // Separate local bridge traffic from outgoing Douyin HTTP requests.
     @Volatile private var observedRequestCount: Long = 0L
+    @Volatile private var ipcRequestCount: Long = 0L
+    @Volatile private var douyinDomainRequestCount: Long = 0L
+    @Volatile private var requestWithAuthHeaderCount: Long = 0L
     @Volatile private var capturedTokenCount: Int = 0
+    @Volatile private var lastObservedRequest: String = "none"
+    @Volatile private var lastCaptureResult: String = "not_attempted"
+    @Volatile private var lastCaptureSource: String = "none"
     private val diagnosticEvents = mutableListOf<String>()
 
     fun recordModuleLoaded(processName: String) {
@@ -116,11 +123,19 @@ object HostFanQueryBridge {
         recordDiagnostic("error", lastError)
     }
 
-    private fun redactDiagnostic(value: String): String =
-        value.replace(
-            Regex("(?i)(x-tt-token|pair_secret|authorization|token)[=: ]+[^&\\s,]+"),
+    private fun redactDiagnostic(value: String): String {
+        var safe = value
+        safe = safe.replace(
+            Regex("(?i)(x-tt-token|cookie|set-cookie|pair_secret|authorization|token)[=: ]+[^&\\s,]+"),
             "$1=<redacted>"
         )
+        safe = safe.replace(
+            Regex("(?i)(uid|sec_uid|target_user_id|user_id|fandom_id)[=: ]+[^&\\s,]+"),
+            "$1=<redacted>"
+        )
+        safe = safe.replace(Regex("https?://[^\\s,]+", RegexOption.IGNORE_CASE), "<url-redacted>")
+        return safe
+    }
 
     private fun diagnosticsJson(): JSONObject {
         val events = JSONArray()
@@ -140,6 +155,13 @@ object HostFanQueryBridge {
             .put("tokenAgeSeconds", if (capturedAt > 0L) ((System.currentTimeMillis() - capturedAt) / 1000L) else JSONObject.NULL)
             .put("tokenCaptureCount", capturedTokenCount)
             .put("observedRequestCount", observedRequestCount)
+            .put("ipcRequestCount", ipcRequestCount)
+            .put("douyinDomainRequestCount", douyinDomainRequestCount)
+            .put("requestWithAuthHeaderCount", requestWithAuthHeaderCount)
+            .put("lastObservedRequest", lastObservedRequest)
+            .put("lastCaptureResult", lastCaptureResult)
+            .put("lastCaptureSource", lastCaptureSource)
+            .put("androidSdk", Build.VERSION.SDK_INT)
             .put("lastError", lastError)
             .put("events", events)
     }
@@ -228,28 +250,111 @@ object HostFanQueryBridge {
         }
     }
 
+    /**
+     * Called for every hooked OkHttp Request.Builder.build(). Only sanitized host/path
+     * metadata is recorded. Auth values are never logged or returned over IPC.
+     */
     fun observeRequest(request: Any) {
-        if (!captureEnabled) return
         observedRequestCount++
+        val urlObject = runCatching {
+            request.javaClass.methods.firstOrNull { it.name == "url" && it.parameterCount == 0 }?.invoke(request)
+        }.getOrNull()
+        val host = runCatching {
+            urlObject?.javaClass?.methods?.firstOrNull { it.name == "host" && it.parameterCount == 0 }
+                ?.invoke(urlObject)?.toString()
+        }.getOrNull().orEmpty().lowercase()
+        val rawPath = runCatching {
+            urlObject?.javaClass?.methods?.firstOrNull { it.name == "encodedPath" && it.parameterCount == 0 }
+                ?.invoke(urlObject)?.toString()
+        }.getOrNull().orEmpty()
+        val safePath = rawPath
+            .replace(Regex("/[0-9]{5,}"), "/<id>")
+            .replace(Regex("/[A-Za-z0-9_-]{20,}"), "/<id>")
+            .take(120)
+            .ifBlank { "<path_unavailable>" }
+
         val headers = runCatching {
             request.javaClass.getMethod("headers").invoke(request)
-        }.getOrNull() ?: return
+        }.getOrNull()
+        if (headers == null) {
+            lastObservedRequest = "host=${host.ifBlank { "unknown" }} path=$safePath headers=unavailable"
+            recordDiagnostic("network_request", "count=$observedRequestCount $lastObservedRequest")
+            lastCaptureResult = "headers_unavailable"
+            return
+        }
+
         val token = runCatching {
             headers.javaClass.getMethod("get", String::class.java)
                 .invoke(headers, "X-Tt-Token") as? String
         }.getOrNull().orEmpty()
-        captureToken(token)
+        val trustedHost = isTrustedDouyinHost(host)
+        if (trustedHost) douyinDomainRequestCount++
+        if (token.isNotBlank()) requestWithAuthHeaderCount++
+
+        lastObservedRequest = "host=${host.ifBlank { "unknown" }} path=$safePath x_tt_token_present=${token.isNotBlank()} capture_active=$captureEnabled"
+        recordDiagnostic("network_request", "count=$observedRequestCount $lastObservedRequest trusted_host=$trustedHost")
+
+        if (!captureEnabled) {
+            lastCaptureResult = "waiting_for_explicit_pairing"
+            return
+        }
+        if (token.isBlank()) {
+            if (trustedHost) {
+                lastCaptureResult = "trusted_request_without_x_tt_token"
+                recordDiagnostic("token_not_found", "host=$host path=$safePath reason=header_absent")
+            }
+            return
+        }
+        if (!trustedHost) {
+            lastCaptureResult = "rejected_untrusted_host"
+            recordDiagnostic("token_not_captured", "reason=untrusted_host host=$host")
+            return
+        }
+        captureToken(token, host, safePath)
     }
 
-    fun captureToken(value: String?) {
-        if (!captureEnabled) return
+    private fun isTrustedDouyinHost(host: String): Boolean =
+        host == "fandom.starplaylet.com" ||
+            host == "starplaylet.com" ||
+            host.endsWith(".starplaylet.com") ||
+            host == "amemv.com" ||
+            host.endsWith(".amemv.com") ||
+            host == "snssdk.com" ||
+            host.endsWith(".snssdk.com") ||
+            host == "douyin.com" ||
+            host.endsWith(".douyin.com")
+
+    private fun captureToken(value: String?, sourceHost: String, sourcePath: String) {
+        if (!captureEnabled) {
+            lastCaptureResult = "capture_not_enabled"
+            return
+        }
+        if (!isTrustedDouyinHost(sourceHost)) {
+            lastCaptureResult = "rejected_untrusted_host"
+            recordDiagnostic("token_not_captured", "reason=untrusted_host host=$sourceHost")
+            return
+        }
         val token = value.orEmpty().trim()
-        if (token.length in 40..4096) {
-            val firstCapture = capturedToken.isNullOrBlank()
-            capturedToken = token
-            capturedAt = System.currentTimeMillis()
-            capturedTokenCount++
-            if (firstCapture) recordDiagnostic("token_capture", "captured=true length=${token.length}")
+        if (token.isBlank()) {
+            lastCaptureResult = "empty_header"
+            recordDiagnostic("token_not_captured", "reason=empty_header host=$sourceHost")
+            return
+        }
+        if (token.length !in 40..4096) {
+            lastCaptureResult = "invalid_header_length"
+            recordDiagnostic("token_not_captured", "reason=length_out_of_range host=$sourceHost length=${token.length}")
+            return
+        }
+        val firstCapture = capturedToken.isNullOrBlank()
+        capturedToken = token
+        capturedAt = System.currentTimeMillis()
+        capturedTokenCount++
+        lastCaptureResult = "captured"
+        lastCaptureSource = "$sourceHost$sourcePath"
+        if (firstCapture) {
+            recordDiagnostic("token_capture", "captured=true source_host=$sourceHost source_path=$sourcePath length=${token.length}")
+        } else {
+            recordDiagnostic("token_refresh", "source_host=$sourceHost source_path=$sourcePath length=${token.length}")
         }
     }
 
@@ -284,8 +389,8 @@ object HostFanQueryBridge {
             val line = reader.readLine()?.take(16_384) ?: return
             val response = try {
                 val message = JSONObject(line)
-                observedRequestCount++
-                recordDiagnostic("ipc_request", "op=${message.optString("op", "unknown")}")
+                ipcRequestCount++
+                recordDiagnostic("ipc_request", "count=$ipcRequestCount op=${message.optString("op", "unknown")}")
                 handleMessage(message)
             } catch (e: Exception) {
                 recordFailure("ipc_handle", e)
