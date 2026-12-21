@@ -24,6 +24,8 @@ jobs:
           cat offline-license-project.part*.b64 | base64 --decode > offline-license-project.tar.gz
           echo "5ec43d9af0154b8a69afdf1120914c01fba0249382369390f47ccff8c549a6e1  offline-license-project.tar.gz" | sha256sum --check -
           tar -xzf offline-license-project.tar.gz
+          cp appearance-patch/AiboAppearance.java LicenseGate/app/src/main/java/com/jiwenhui/audiencecounter/AiboAppearance.java
+          cp appearance-patch/AppearanceSettingsActivity.java LicenseGate/app/src/main/java/com/jiwenhui/audiencecounter/AppearanceSettingsActivity.java
           cp license-patch/LicenseActivity.java LicenseGate/app/src/main/java/com/jiwenhui/audiencecounter/LicenseActivity.java
           grep -F 'setTitle("激活码不正确")' LicenseGate/app/src/main/java/com/jiwenhui/audiencecounter/LicenseActivity.java
           grep -F 'showActivationError(error)' LicenseGate/app/src/main/java/com/jiwenhui/audiencecounter/LicenseActivity.java
