@@ -1,5 +1,5 @@
-name: Build Aibo 0.5.5 auto-open Douyin release-signed APKs
-run-name: Aibo 0.5.5 auto-open release build · ${{ github.ref_name }}
+name: Build Aibo 0.5.6 auto-open Douyin fix release-signed APKs
+run-name: Aibo 0.5.6 auto-open release build · ${{ github.ref_name }}
 # Re-run release after signing secret correction.
 # Password inputs are whitespace-normalized by the build script.
 # Retry after correcting the two password secret fields.
@@ -70,7 +70,7 @@ jobs:
           test -s input/DouyinAudienceCounter-0.5.1-Aibo.apk
           echo "825a1e3dbe7cb35d61dc2c6fcf0bb4996a39a8f3e75f7c4ad9d53fccf7a9dc8b  input/DouyinAudienceCounter-0.5.1-Aibo.apk" | sha256sum --check -
 
-      - name: Build 0.5.5 APKs with the fixed owner release signing key
+      - name: Build 0.5.6 APKs with the fixed owner release signing key
         env:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
@@ -80,14 +80,14 @@ jobs:
           ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
         run: |
           bash tools/build_licensed_apk.sh
-          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging dist/DouyinAudienceCounter-0.5.5-adaptive-viewer-overlay-auto-open.apk | grep -F "package: name='com.jiwenhui.audiencecounter' versionCode='14' versionName='0.5.5-adaptive-viewer-overlay-auto-open'" >/dev/null
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging dist/DouyinAudienceCounter-0.5.6-adaptive-viewer-overlay-auto-open.apk | grep -F "package: name='com.jiwenhui.audiencecounter' versionCode='15' versionName='0.5.6-adaptive-viewer-overlay-auto-open-fix'" >/dev/null
 
       - name: Upload customer APK, registrar APK and checksums
         uses: actions/upload-artifact@v4
         with:
-          name: Aibo-0.5.5-Auto-Open-Douyin-Release-Signed-APKs
+          name: Aibo-0.5.6-Auto-Open-Douyin-Fix-Release-Signed-APKs
           path: dist/*
           if-no-files-found: error
           retention-days: 30
 
-# 0.5.5 auto-open Douyin release build. Rebuild after deep-link compatibility adjustment.
+# 0.5.6 auto-open Douyin release build. Rebuild after deep-link compatibility adjustment.
