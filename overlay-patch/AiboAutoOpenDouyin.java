@@ -2,7 +2,6 @@ package com.jiwenhui.audiencecounter;
 
 import android.app.Activity;
 import android.content.Intent;
-import android.content.pm.PackageManager;
 import android.net.Uri;
 import android.os.Looper;
 import android.widget.Toast;
@@ -94,8 +93,8 @@ public final class AiboAutoOpenDouyin {
 
     private static boolean tryStart(Activity activity, Intent intent) {
         try {
-            PackageManager pm = activity.getPackageManager();
-            if (intent.resolveActivity(pm) == null) return false;
+            // Start directly and handle ActivityNotFoundException. Avoid relying on
+            // resolveActivity(), which can be filtered by Android package visibility.
             activity.startActivity(intent);
             return true;
         } catch (Throwable ignored) {
