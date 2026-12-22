@@ -1,5 +1,5 @@
-name: Build Aibo 0.5.4 adaptive viewer overlay release-signed APKs
-run-name: Aibo 0.5.4 release build · ${{ github.ref_name }}
+name: Build Aibo 0.5.5 auto-open Douyin release-signed APKs
+run-name: Aibo 0.5.5 auto-open release build · ${{ github.ref_name }}
 # Re-run release after signing secret correction.
 # Password inputs are whitespace-normalized by the build script.
 # Retry after correcting the two password secret fields.
@@ -32,8 +32,10 @@ jobs:
           cp license-patch/LicenseActivity.java LicenseGate/app/src/main/java/com/jiwenhui/audiencecounter/LicenseActivity.java
           cp overlay-patch/AiboOverlayPositioning.java LicenseGate/app/src/main/java/com/jiwenhui/audiencecounter/AiboOverlayPositioning.java
           cp overlay-patch/AiboViewerCountAccessibilityService.java LicenseGate/app/src/main/java/com/jiwenhui/audiencecounter/AiboViewerCountAccessibilityService.java
+          cp overlay-patch/AiboAutoOpenDouyin.java LicenseGate/app/src/main/java/com/jiwenhui/audiencecounter/AiboAutoOpenDouyin.java
           cat overlay-patch/proguard-rules.pro >> LicenseGate/app/proguard-rules.pro
           cp appearance-patch/patch_appearance_smali.py tools/patch_appearance_smali.py
+          cp overlay-patch/patch_auto_open_douyin.py tools/patch_auto_open_douyin.py
           cp ci/build_licensed_apk.sh tools/build_licensed_apk.sh
           chmod +x tools/build_licensed_apk.sh
           grep -F 'zip -q -0 "$WORK/audience-unsigned.apk" *.dex' tools/build_licensed_apk.sh
@@ -78,12 +80,12 @@ jobs:
           ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
         run: |
           bash tools/build_licensed_apk.sh
-          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging dist/DouyinAudienceCounter-0.5.4-adaptive-viewer-overlay.apk | grep -F "package: name='com.jiwenhui.audiencecounter' versionCode='13' versionName='0.5.4-adaptive-viewer-overlay'" >/dev/null
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging dist/DouyinAudienceCounter-0.5.5-adaptive-viewer-overlay-auto-open.apk | grep -F "package: name='com.jiwenhui.audiencecounter' versionCode='14' versionName='0.5.5-adaptive-viewer-overlay-auto-open'" >/dev/null
 
       - name: Upload customer APK, registrar APK and checksums
         uses: actions/upload-artifact@v4
         with:
-          name: Aibo-0.5.4-Adaptive-Overlay-Release-Signed-APKs
+          name: Aibo-0.5.5-Auto-Open-Douyin-Release-Signed-APKs
           path: dist/*
           if-no-files-found: error
           retention-days: 30
