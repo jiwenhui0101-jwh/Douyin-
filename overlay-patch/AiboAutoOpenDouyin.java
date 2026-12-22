@@ -1,194 +1,157 @@
 package com.jiwenhui.audiencecounter;
 
 import android.app.Activity;
+import android.content.Context;
 import android.content.Intent;
-import android.net.Uri;
+import android.content.pm.PackageManager;
 import android.os.Handler;
 import android.os.Looper;
+import android.view.View;
 import android.widget.Toast;
 
 import java.io.File;
 import java.io.FileOutputStream;
+import java.lang.reflect.Field;
 import java.nio.charset.StandardCharsets;
 import java.text.SimpleDateFormat;
 import java.util.Date;
 import java.util.Locale;
 
-/** Auto-opens the current Douyin live room after MainActivity successfully receives a count. */
+/**
+ * Starts the installed Douyin app after the count pill is actually attached
+ * to the screen. The overlay is a WindowManager view and remains above apps.
+ */
 public final class AiboAutoOpenDouyin {
     private static final String DOUYIN_PACKAGE = "com.ss.android.ugc.aweme";
-    private static final Object LOCK = new Object();
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
-
-    private static String pendingLiveId = "";
-    private static String pendingRoomId = "";
+    private static final Object LOCK = new Object();
     private static boolean attempted;
+    private static boolean scheduled;
 
     private AiboAutoOpenDouyin() { }
 
-    /** Called from the original onRoom(title, liveId, roomId) callback with its outer Activity. */
-    public static void onRoomFromActivity(Activity activity, String liveId, String roomId) {
+    /** Reset the one-shot guard when the listener resolves a new query/room. */
+    public static void onNewQuery() {
         synchronized (LOCK) {
-            pendingLiveId = liveId == null ? "" : liveId.trim();
-            pendingRoomId = roomId == null ? "" : roomId.trim();
             attempted = false;
+            scheduled = false;
         }
-        log(activity, "auto_open_room_callback live_id_valid="
-                + isNumericId(liveId, 6, 22) + " room_id_valid="
-                + isNumericId(roomId, 15, 22));
     }
 
-    /** Called as the final operation of onCount(), after FloatingIsland.show() has returned. */
-    public static void onCountReadyActivity(Activity activity) {
-        if (activity == null) {
-            android.util.Log.e("AiboAutoOpen", "auto_open_count_callback_activity_null");
-            return;
+    /**
+     * Called from AiboOverlayPositioning when show()/updateCount() has
+     * configured the floating island. Wait for WindowManager attachment.
+     */
+    public static void onIslandReady(Object island) {
+        if (island == null) return;
+        synchronized (LOCK) {
+            if (attempted || scheduled) return;
+            scheduled = true;
         }
-        boolean registered = false;
-        try {
-            registered = AiboOverlayPositioning.hasVisibleIsland();
-        } catch (Throwable ignored) { }
-        log(activity, "auto_open_count_callback_received overlay_registered=" + registered);
-        // Do not let a brittle overlay visibility probe suppress the app switch.
-        MAIN.postDelayed(() -> openCurrentRoom(activity), 250L);
+        MAIN.postDelayed(() -> waitForAttachment(island, 0), 120L);
     }
 
-    private static void openCurrentRoom(Activity activity) {
-        if (activity == null || activity.isFinishing()) {
-            log(activity, "auto_open_abort activity_finishing");
-            return;
-        }
+    private static void waitForAttachment(Object island, int retry) {
+        Context context = findContext(island);
+        View root = findRoot(island);
+        boolean attached = false;
         try {
-            if (android.os.Build.VERSION.SDK_INT >= 17 && activity.isDestroyed()) {
-                log(activity, "auto_open_abort activity_destroyed");
-                return;
+            attached = root != null && root.getParent() != null && root.isAttachedToWindow();
+        } catch (Throwable ignored) {
+            attached = root != null && root.getParent() != null;
+        }
+
+        if (!attached) {
+            if (retry < 24) {
+                MAIN.postDelayed(() -> waitForAttachment(island, retry + 1), 120L);
+            } else {
+                synchronized (LOCK) { scheduled = false; }
+                log(context, "auto_open_abort reason=overlay_not_attached");
             }
-        } catch (Throwable ignored) { }
+            return;
+        }
 
-        final String liveId;
-        final String roomId;
         synchronized (LOCK) {
             if (attempted) {
-                log(activity, "auto_open_skip already_attempted");
+                scheduled = false;
                 return;
             }
             attempted = true;
-            liveId = pendingLiveId;
-            roomId = pendingRoomId;
+            scheduled = false;
         }
 
-        log(activity, "auto_open_begin room_id_valid=" + isNumericId(roomId, 15, 22)
-                + " live_id_valid=" + isNumericId(liveId, 6, 22));
+        launchDouyin(context);
+    }
 
-        boolean roomIntentStarted = false;
-
-        // The common Douyin live-room route.
-        if (isNumericId(roomId, 15, 22)) {
-            roomIntentStarted = tryDouyinRoute(activity,
-                    Uri.parse("snssdk1128://live?room_id=" + roomId
-                            + "&from=webview&refer=web"),
-                    "live_room_id");
-        }
-
-        // Current community-maintained route uses the query key "id".
-        if (!roomIntentStarted && isNumericId(roomId, 15, 22)) {
-            Uri uri = Uri.parse("snssdk1128://webcast_room")
-                    .buildUpon().appendQueryParameter("id", roomId).build();
-            roomIntentStarted = tryDouyinRoute(activity, uri, "webcast_room_id");
-        }
-
-        // Retain the alternative key for older app builds.
-        if (!roomIntentStarted && isNumericId(roomId, 15, 22)) {
-            Uri uri = Uri.parse("snssdk1128://webcast_room")
-                    .buildUpon().appendQueryParameter("room_id", roomId).build();
-            roomIntentStarted = tryDouyinRoute(activity, uri, "webcast_room_room_id");
-        }
-
-        // Ask Douyin's own web container to open the resolved live page.
-        if (!roomIntentStarted && isNumericId(liveId, 6, 22)) {
-            Uri uri = Uri.parse("snssdk1128://webview")
-                    .buildUpon()
-                    .appendQueryParameter("url", "https://live.douyin.com/" + liveId)
-                    .appendQueryParameter("from", "webview")
-                    .appendQueryParameter("refer", "web")
-                    .build();
-            roomIntentStarted = tryDouyinRoute(activity, uri, "webview_live_url");
-        }
-
-        if (!roomIntentStarted && isNumericId(liveId, 6, 22)) {
-            roomIntentStarted = tryDouyinRoute(activity,
-                    Uri.parse("https://live.douyin.com/" + liveId), "https_live_url");
-        }
-
-        if (roomIntentStarted) {
-            log(activity, "auto_open_result=room_intent_dispatched");
+    private static void launchDouyin(Context context) {
+        if (context == null) {
+            android.util.Log.e("AiboAutoOpen", "auto_open_failed reason=context_null");
             return;
         }
 
-        // Last-resort visible behavior: launch Douyin even when its current build
-        // rejects all known room routes. The log clearly distinguishes home fallback.
         try {
-            Intent launch = activity.getPackageManager().getLaunchIntentForPackage(DOUYIN_PACKAGE);
-            if (launch != null) {
-                launch.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP);
-                activity.startActivity(launch);
-                log(activity, "auto_open_result=home_fallback_no_room_route_accepted");
-                Toast.makeText(activity,
-                        "已打开抖音首页，但当前抖音版本未接管直播间跳转。请导出爱播运行日志。",
+            PackageManager pm = context.getPackageManager();
+            Intent launch = pm.getLaunchIntentForPackage(DOUYIN_PACKAGE);
+            if (launch == null) {
+                log(context, "auto_open_failed reason=launch_intent_null package="
+                        + DOUYIN_PACKAGE);
+                Toast.makeText(context, "找不到抖音启动入口，请确认抖音已安装。",
                         Toast.LENGTH_LONG).show();
                 return;
             }
-            log(activity, "auto_open_home_fallback_failed launch_intent_null");
+            launch.addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT);
+            if (!(context instanceof Activity)) {
+                launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            }
+            context.startActivity(launch);
+            log(context, "auto_open_success method=package_launch_intent");
         } catch (Throwable error) {
-            log(activity, "auto_open_home_fallback_failed error="
-                    + error.getClass().getSimpleName());
-        }
-
-        log(activity, "auto_open_result=failed_douyin_not_launchable");
-        Toast.makeText(activity,
-                "自动启动抖音失败。请确认已安装抖音，并导出爱播运行日志。",
-                Toast.LENGTH_LONG).show();
-    }
-
-    private static boolean tryDouyinRoute(Activity activity, Uri uri, String routeName) {
-        try {
-            Intent intent = new Intent(Intent.ACTION_VIEW, uri);
-            intent.setPackage(DOUYIN_PACKAGE);
-            activity.startActivity(intent);
-            log(activity, "auto_open_route=" + routeName + " result=started");
-            return true;
-        } catch (Throwable error) {
-            log(activity, "auto_open_route=" + routeName + " result=failed error="
-                    + error.getClass().getSimpleName());
-            return false;
+            log(context, "auto_open_failed error=" + error.getClass().getSimpleName()
+                    + " message=" + String.valueOf(error.getMessage()));
+            try {
+                Toast.makeText(context, "自动打开抖音失败：" + error.getClass().getSimpleName(),
+                        Toast.LENGTH_LONG).show();
+            } catch (Throwable ignored) { }
         }
     }
 
-    private static boolean isNumericId(String value, int min, int max) {
-        if (value == null || value.length() < min || value.length() > max) return false;
-        for (int i = 0; i < value.length(); i++) {
-            char c = value.charAt(i);
-            if (c < '0' || c > '9') return false;
-        }
-        return true;
+    private static Context findContext(Object island) {
+        Object value = readField(island, "context");
+        return value instanceof Context ? (Context) value : null;
     }
 
-    /** Reuse the app's existing exported runtime log file. */
-    private static synchronized void log(Activity activity, String message) {
-        if (activity == null) {
-            android.util.Log.w("AiboAutoOpen", message);
-            return;
+    private static View findRoot(Object island) {
+        Object value = readField(island, "root");
+        return value instanceof View ? (View) value : null;
+    }
+
+    private static Object readField(Object target, String name) {
+        if (target == null) return null;
+        Class<?> type = target.getClass();
+        while (type != null) {
+            try {
+                Field field = type.getDeclaredField(name);
+                field.setAccessible(true);
+                return field.get(target);
+            } catch (NoSuchFieldException ignored) {
+                type = type.getSuperclass();
+            } catch (Throwable ignored) {
+                return null;
+            }
         }
+        return null;
+    }
+
+    private static synchronized void log(Context context, String message) {
+        android.util.Log.i("AiboAutoOpen", message);
+        if (context == null) return;
         String stamp = new SimpleDateFormat("yyyy-MM-dd HH:mm:ss.SSS", Locale.US)
                 .format(new Date());
         byte[] line = (stamp + "  " + message + "\n").getBytes(StandardCharsets.UTF_8);
-        File file = new File(activity.getFilesDir(), "audience-counter-runtime.log");
+        File file = new File(context.getFilesDir(), "audience-counter-runtime.log");
         try (FileOutputStream out = new FileOutputStream(file, true)) {
             out.write(line);
             out.flush();
-        } catch (Throwable error) {
-            android.util.Log.e("AiboAutoOpen", "runtime_log_write_failed", error);
-        }
-        android.util.Log.i("AiboAutoOpen", message);
+        } catch (Throwable ignored) { }
     }
 }
