@@ -107,7 +107,7 @@ printf '%s\n' "$VERIFY_OUTPUT" | grep -F "Signer #1 certificate SHA-256 digest: 
 }
 
 BADGING="$("$BUILD_TOOLS/aapt" dump badging "$DIST/$APK_NAME")"
-printf '%s\n' "$BADGING" | grep -F "package: name='com.jiwenhui.audiencecounter' versionCode='13' versionName='0.5.4-adaptive-viewer-overlay'" >/dev/null || {
+printf '%s\n' "$BADGING" | grep -F "package: name='com.jiwenhui.audiencecounter' versionCode='14' versionName='0.5.5-adaptive-viewer-overlay-auto-open'" >/dev/null || {
   echo "ERROR: final APK package/version metadata does not match the expected release version." >&2
   printf '%s\n' "$BADGING" | head -5 >&2
   exit 5
