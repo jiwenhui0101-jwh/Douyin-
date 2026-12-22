@@ -44,7 +44,7 @@
 
 `f048c8033d225722bf1a841427d2a42f792861f30de68b96e80db58268fbd425`
 
-设置 Secrets 后，进入 GitHub → Actions → **Build Aibo 0.5.8 direct Douyin launch release-signed APKs** → Run workflow。此工作流只支持手动触发，防止在未配置正式签名时自动生成错误签名的发布包。
+设置 Secrets 后，进入 GitHub → Actions → **Build Aibo 0.5.8 target live room release-signed APKs** → Run workflow。此工作流只支持手动触发，防止在未配置正式签名时自动生成错误签名的发布包。
 
 **丢失 JKS 或密码会导致未来无法以同一 Android 签名身份更新。** 请将 JKS 与密码分别备份在至少两个独立安全位置，不要发给客户。当前签名凭据曾被粘贴到聊天中；如需长期收费发布，建议在首次正式客户分发前轮换签名凭据，并固定备份新证书。
 
