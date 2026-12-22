@@ -37,6 +37,7 @@ public final class AiboOverlayPositioning {
         styleIsland(island);
         // Establish a safe initial position; a matching accessibility node will refine it immediately.
         applyFallback(island);
+        AiboAutoOpenDouyin.onIslandReady(island);
     }
 
     public static void onIslandUpdated(Object island) {
@@ -45,6 +46,7 @@ public final class AiboOverlayPositioning {
         if (current == null || current == island) islandRef = new WeakReference<>(island);
         // Do not reset a manually dragged island on every live count refresh.
         styleIsland(island);
+        AiboAutoOpenDouyin.onIslandReady(island);
     }
 
     public static void onIslandHidden(Object island) {
