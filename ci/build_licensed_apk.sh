@@ -6,7 +6,7 @@ INPUT="${1:-$ROOT/input/DouyinAudienceCounter-0.5.1-Aibo.apk}"
 DIST="${2:-$ROOT/dist}"
 WORK="$ROOT/build/patch-work"
 DECODED="$WORK/decoded"
-APK_NAME="DouyinAudienceCounter-0.5.5-adaptive-viewer-overlay-auto-open.apk"
+APK_NAME="DouyinAudienceCounter-0.5.6-adaptive-viewer-overlay-auto-open-fix.apk"
 EXPECTED_CERT_SHA256="f048c8033d225722bf1a841427d2a42f792861f30de68b96e80db58268fbd425"
 
 if [[ ! -f "$INPUT" ]]; then
@@ -107,7 +107,7 @@ printf '%s\n' "$VERIFY_OUTPUT" | grep -F "Signer #1 certificate SHA-256 digest: 
 }
 
 BADGING="$("$BUILD_TOOLS/aapt" dump badging "$DIST/$APK_NAME")"
-printf '%s\n' "$BADGING" | grep -F "package: name='com.jiwenhui.audiencecounter' versionCode='14' versionName='0.5.5-adaptive-viewer-overlay-auto-open'" >/dev/null || {
+printf '%s\n' "$BADGING" | grep -F "package: name='com.jiwenhui.audiencecounter' versionCode='15' versionName='0.5.6-adaptive-viewer-overlay-auto-open-fix'" >/dev/null || {
   echo "ERROR: final APK package/version metadata does not match the expected release version." >&2
   printf '%s\n' "$BADGING" | head -5 >&2
   exit 5
@@ -134,7 +134,7 @@ printf '%s\\n' "$REGISTRAR_VERIFY_OUTPUT" | grep -F "Signer #1 certificate SHA-2
 {
   printf 'Signing mode: fixed owner release keystore for both APKs\\n'
   printf 'Release certificate SHA-256: %s\\n' "$EXPECTED_CERT_SHA256"
-  printf 'Customer APK version: 0.5.5 / versionCode 14\\n'
+  printf 'Customer APK version: 0.5.6 / versionCode 15\\n'
   printf 'Registrar APK signing: verified against the same release certificate\\n'
 } > "$DIST/BUILD-NOTES.txt"
 sha256sum "$DIST"/*.apk > "$DIST/SHA256SUMS"
