@@ -58,15 +58,35 @@ jobs:
       - name: Compile adaptive overlay Java sources
         run: gradle --no-daemon --stacktrace --max-workers=2 -p LicenseGate :app:assembleRelease
 
-      - name: Patch and rebuild original customer APK
+      - name: Decode original customer APK
+        run: apktool d -f input/DouyinAudienceCounter-0.5.1-Aibo.apk -o build/decoded
+
+      - name: Patch package visibility and accessibility manifest
         run: |
-          apktool d -f input/DouyinAudienceCounter-0.5.1-Aibo.apk -o build/decoded
           python3 tools/patch_manifest.py build/decoded
           python3 overlay-patch/patch_manifest_accessibility.py build/decoded
           python3 ci/update_apktool_version.py build/decoded
           python3 release-patch/set_client_version.py build/decoded
+
+      - name: Patch floating island and inject direct-launch reset hook
+        run: |
           python3 appearance-patch/patch_appearance_smali.py build/decoded
           python3 overlay-patch/patch_auto_open_douyin.py build/decoded
+
+      - name: Rebuild and verify patched customer APK
+        run: |
           apktool b build/decoded -o build/Aibo-0.5.7-direct-douyin-launch-unsigned.apk
           "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging build/Aibo-0.5.7-direct-douyin-launch-unsigned.apk | grep -F "package: name='com.jiwenhui.audiencecounter' versionCode='16' versionName='0.5.7-direct-douyin-launch'"
           echo "Adaptive overlay + direct Douyin launch Java, package visibility, listener reset hook and Apktool rebuild passed."
+
+      - name: Upload decoded APK diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Aibo-0.5.7-decoded-diagnostics
+          path: |
+            build/decoded/AndroidManifest.xml
+            build/decoded/smali*/com/jiwenhui/audiencecounter/MainActivity$*.smali
+            build/decoded/smali*/com/jiwenhui/audiencecounter/FloatingIsland.smali
+          if-no-files-found: ignore
+          retention-days: 7
