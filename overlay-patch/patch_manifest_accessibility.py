@@ -24,9 +24,9 @@ queries = root.find("queries")
 if queries is None:
     queries = ET.Element("queries")
     root.insert(list(root).index(root.find("application")) if root.find("application") is not None else 0, queries)
-if not any(node.get("name") == "com.ss.android.ugc.aweme"
+if not any(node.get(NS + "name") == "com.ss.android.ugc.aweme"
            for node in queries.findall("package")):
-    ET.SubElement(queries, "package", {"name": "com.ss.android.ugc.aweme"})
+    ET.SubElement(queries, "package", {NS + "name": "com.ss.android.ugc.aweme"})
 
 app = root.find("application")
 if app is None:
