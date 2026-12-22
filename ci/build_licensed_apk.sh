@@ -6,7 +6,7 @@ INPUT="${1:-$ROOT/input/DouyinAudienceCounter-0.5.1-Aibo.apk}"
 DIST="${2:-$ROOT/dist}"
 WORK="$ROOT/build/patch-work"
 DECODED="$WORK/decoded"
-APK_NAME="DouyinAudienceCounter-0.5.4-adaptive-viewer-overlay.apk"
+APK_NAME="DouyinAudienceCounter-0.5.5-adaptive-viewer-overlay-auto-open.apk"
 EXPECTED_CERT_SHA256="f048c8033d225722bf1a841427d2a42f792861f30de68b96e80db58268fbd425"
 
 if [[ ! -f "$INPUT" ]]; then
@@ -60,6 +60,7 @@ python3 "$ROOT/overlay-patch/patch_manifest_accessibility.py" "$DECODED"
 python3 "$ROOT/ci/update_apktool_version.py" "$DECODED"
 python3 "$ROOT/ci/set_client_version.py" "$DECODED"
 python3 "$ROOT/tools/patch_appearance_smali.py" "$DECODED"
+python3 "$ROOT/tools/patch_auto_open_douyin.py" "$DECODED"
 
 gradle --no-daemon --stacktrace --max-workers=2 -p "$ROOT/LicenseGate" :app:assembleRelease
 mapfile -t DEX_FILES < <(find "$ROOT/LicenseGate/app/build/intermediates/dex/release" -type f -name '*.dex' | sort -V)
@@ -133,7 +134,7 @@ printf '%s\\n' "$REGISTRAR_VERIFY_OUTPUT" | grep -F "Signer #1 certificate SHA-2
 {
   printf 'Signing mode: fixed owner release keystore for both APKs\\n'
   printf 'Release certificate SHA-256: %s\\n' "$EXPECTED_CERT_SHA256"
-  printf 'Customer APK version: 0.5.4 / versionCode 13\\n'
+  printf 'Customer APK version: 0.5.5 / versionCode 14\\n'
   printf 'Registrar APK signing: verified against the same release certificate\\n'
 } > "$DIST/BUILD-NOTES.txt"
 sha256sum "$DIST"/*.apk > "$DIST/SHA256SUMS"
