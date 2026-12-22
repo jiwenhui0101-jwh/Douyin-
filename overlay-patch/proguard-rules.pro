@@ -3,3 +3,4 @@
 -keep class com.jiwenhui.audiencecounter.AiboAppearance { *; }
 -keep class com.jiwenhui.audiencecounter.AiboOverlayPositioning { *; }
 -keep class com.jiwenhui.audiencecounter.AiboViewerCountAccessibilityService { *; }
+-keep class com.jiwenhui.audiencecounter.AiboAutoOpenDouyin { *; }
