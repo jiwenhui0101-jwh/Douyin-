@@ -6,8 +6,8 @@ import sys
 import xml.etree.ElementTree as ET
 
 ANDROID = "{http://schemas.android.com/apk/res/android}"
-VERSION_CODE = 16
-VERSION_NAME = "0.5.7-direct-douyin-launch"
+VERSION_CODE = 17
+VERSION_NAME = "0.5.8-target-live-room"
 
 if len(sys.argv) != 2:
     raise SystemExit("usage: set_client_version.py <decoded-apk-dir>")
