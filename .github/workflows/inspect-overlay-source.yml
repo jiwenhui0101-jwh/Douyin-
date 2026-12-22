@@ -44,7 +44,9 @@ jobs:
           cp build/aibo-decoded/AndroidManifest.xml inspect/
           find build/aibo-decoded -path '*/com/jiwenhui/audiencecounter/FloatingIsland.smali' -print -quit | xargs -r -I{} cp {} inspect/FloatingIsland.smali
           find build/aibo-decoded -path '*/com/jiwenhui/audiencecounter/MainActivity.smali' -print -quit | xargs -r -I{} cp {} inspect/MainActivity.smali
+          find build/aibo-decoded -path '*/com/jiwenhui/audiencecounter/MainActivity$*.smali' -print -exec cp {} inspect/ \;
           test -s inspect/FloatingIsland.smali
+          test -s inspect/MainActivity$17.smali
           test -s inspect/MainActivity.smali
           echo "Collected original manifest, manifest patcher and floating-island classes."
           wc -l inspect/*
