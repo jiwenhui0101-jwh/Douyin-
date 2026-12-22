@@ -80,14 +80,14 @@ jobs:
           ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
         run: |
           bash tools/build_licensed_apk.sh
-          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging dist/DouyinAudienceCounter-0.5.7-adaptive-viewer-overlay-auto-open-fix.apk | grep -F "package: name='com.jiwenhui.audiencecounter' versionCode='15' versionName='0.5.7-adaptive-viewer-overlay-auto-open-fix'" >/dev/null
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging dist/DouyinAudienceCounter-0.5.7-direct-douyin-launch.apk | grep -F "package: name='com.jiwenhui.audiencecounter' versionCode='16' versionName='0.5.7-direct-douyin-launch'" >/dev/null
 
       - name: Upload customer APK, registrar APK and checksums
         uses: actions/upload-artifact@v4
         with:
-          name: Aibo-0.5.7-Auto-Open-Douyin-Fix-Release-Signed-APKs
+          name: Aibo-0.5.7-Direct-Douyin-Launch-Release-Signed-APKs
           path: dist/*
           if-no-files-found: error
           retention-days: 30
 
-# 0.5.7 auto-open Douyin release build. Rebuild after deep-link compatibility adjustment.
+# 0.5.7 direct Douyin launch after the overlay view attaches.
