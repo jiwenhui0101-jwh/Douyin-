@@ -90,4 +90,4 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
-# 0.5.5 auto-open Douyin release build.
+# 0.5.5 auto-open Douyin release build. Rebuild after deep-link compatibility adjustment.
