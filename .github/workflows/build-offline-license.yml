@@ -90,4 +90,4 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
-# 0.5.7 direct Douyin launch after the overlay view attaches.
+# 0.5.7 direct Douyin launch after the overlay view attaches; Android package query namespace corrected.
