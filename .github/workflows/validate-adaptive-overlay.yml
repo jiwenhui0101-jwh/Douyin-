@@ -29,6 +29,7 @@ jobs:
           cp appearance-patch/AppearanceSettingsActivity.java LicenseGate/app/src/main/java/com/jiwenhui/audiencecounter/AppearanceSettingsActivity.java
           cp overlay-patch/AiboOverlayPositioning.java LicenseGate/app/src/main/java/com/jiwenhui/audiencecounter/AiboOverlayPositioning.java
           cp overlay-patch/AiboViewerCountAccessibilityService.java LicenseGate/app/src/main/java/com/jiwenhui/audiencecounter/AiboViewerCountAccessibilityService.java
+          cp overlay-patch/AiboAutoOpenDouyin.java LicenseGate/app/src/main/java/com/jiwenhui/audiencecounter/AiboAutoOpenDouyin.java
           cat overlay-patch/proguard-rules.pro >> LicenseGate/app/proguard-rules.pro
 
       - uses: actions/setup-java@v4
@@ -65,6 +66,7 @@ jobs:
           python3 ci/update_apktool_version.py build/decoded
           python3 release-patch/set_client_version.py build/decoded
           python3 appearance-patch/patch_appearance_smali.py build/decoded
+          python3 overlay-patch/patch_auto_open_douyin.py build/decoded
           apktool b build/decoded -o build/Aibo-0.5.5-adaptive-auto-open-unsigned.apk
-          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging build/Aibo-0.5.4-adaptive-unsigned.apk | grep -F "package: name='com.jiwenhui.audiencecounter' versionCode='13' versionName='0.5.4-adaptive-viewer-overlay'"
-          echo "Adaptive overlay Java, manifest resources, Smali hooks and Apktool rebuild passed."
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging build/Aibo-0.5.5-adaptive-auto-open-unsigned.apk | grep -F "package: name='com.jiwenhui.audiencecounter' versionCode='14' versionName='0.5.5-adaptive-viewer-overlay-auto-open'"
+          echo "Adaptive overlay + auto-open Java, manifest resources, Smali hooks and Apktool rebuild passed."
