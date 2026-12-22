@@ -80,7 +80,7 @@ jobs:
           ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
         run: |
           bash tools/build_licensed_apk.sh
-          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging dist/DouyinAudienceCounter-0.5.6-adaptive-viewer-overlay-auto-open.apk | grep -F "package: name='com.jiwenhui.audiencecounter' versionCode='15' versionName='0.5.6-adaptive-viewer-overlay-auto-open-fix'" >/dev/null
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging dist/DouyinAudienceCounter-0.5.6-adaptive-viewer-overlay-auto-open-fix.apk | grep -F "package: name='com.jiwenhui.audiencecounter' versionCode='15' versionName='0.5.6-adaptive-viewer-overlay-auto-open-fix'" >/dev/null
 
       - name: Upload customer APK, registrar APK and checksums
         uses: actions/upload-artifact@v4
