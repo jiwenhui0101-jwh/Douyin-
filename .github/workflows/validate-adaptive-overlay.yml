@@ -68,5 +68,5 @@ jobs:
           python3 appearance-patch/patch_appearance_smali.py build/decoded
           python3 overlay-patch/patch_auto_open_douyin.py build/decoded
           apktool b build/decoded -o build/Aibo-0.5.7-direct-douyin-launch-unsigned.apk
-          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging build/Aibo-0.5.7-adaptive-auto-open-unsigned.apk | grep -F "package: name='com.jiwenhui.audiencecounter' versionCode='16' versionName='0.5.7-direct-douyin-launch'"
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging build/Aibo-0.5.7-direct-douyin-launch-unsigned.apk | grep -F "package: name='com.jiwenhui.audiencecounter' versionCode='16' versionName='0.5.7-direct-douyin-launch'"
           echo "Adaptive overlay + direct Douyin launch Java, package visibility, listener reset hook and Apktool rebuild passed."
