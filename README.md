@@ -1,8 +1,8 @@
 # 爱播真实在线人数 · 离线授权工程
 
-本仓库为 **DouyinAudienceCounter 0.5.1** 客户端添加离线一机一码授权、独立安卓手机注册机和外观自定义功能。
+本仓库为 **DouyinAudienceCounter** 客户端添加离线一机一码授权、独立安卓手机注册机、外观自定义和取数成功后自动跳转直播间功能。
 
-## 正式候选版 0.5.4
+## 正式候选版 0.5.5
 
 本次更新包含：
 - 激活码为空或验证失败时，显示“激活码不正确”弹窗，并附带失败原因。
@@ -10,10 +10,12 @@
 - 客户端仍支持自选背景图、恢复默认背景、主界面背景透明度和悬浮人数面板独立透明度。\n- 新增抖音直播间右上角人数控件自动贴合：用户主动启用系统无障碍服务后，爱播只在抖音前台查找顶部右侧数字控件边界，调整黑色人数条的位置和大小；未启用或识别不到时使用屏幕比例定位，并保留手动拖动。无屏幕录制、OCR或屏幕内容上传。
 - 正式构建必须使用固定的 Aibo Release 签名证书；没有正确配置签名 Secrets 时构建会直接失败，不会生成临时签名版冒充正式版。
 
-**正式版版本：** 0.5.4  
-**versionCode：** 13  
+**正式版版本：** 0.5.5  
+**versionCode：** 14  
 **包名：** `com.jiwenhui.audiencecounter`  
-**APK：** `DouyinAudienceCounter-0.5.4-adaptive-viewer-overlay.apk`
+**APK：** `DouyinAudienceCounter-0.5.5-adaptive-viewer-overlay-auto-open.apk`
+
+- 新增自动跳转：识别直播间并首次成功获取人数、且悬浮人数面板显示成功后，自动尝试打开对应抖音直播间；每次连接只触发一次，取数失败或悬浮窗显示失败不会跳转。优先使用 room_id 深链，失败时回退到 liveId 网页链接；能否由当前抖音版本接管需在设备上实测。
 
 ## 机器码和换签名说明
 
@@ -42,7 +44,7 @@
 
 `f048c8033d225722bf1a841427d2a42f792861f30de68b96e80db58268fbd425`
 
-设置 Secrets 后，进入 GitHub → Actions → **Build Aibo 0.5.4 adaptive viewer overlay release-signed APKs** → Run workflow。此工作流只支持手动触发，防止在未配置正式签名时自动生成错误签名的发布包。
+设置 Secrets 后，进入 GitHub → Actions → **Build Aibo 0.5.5 auto-open Douyin release-signed APKs** → Run workflow。此工作流只支持手动触发，防止在未配置正式签名时自动生成错误签名的发布包。
 
 **丢失 JKS 或密码会导致未来无法以同一 Android 签名身份更新。** 请将 JKS 与密码分别备份在至少两个独立安全位置，不要发给客户。当前签名凭据曾被粘贴到聊天中；如需长期收费发布，建议在首次正式客户分发前轮换签名凭据，并固定备份新证书。
 
