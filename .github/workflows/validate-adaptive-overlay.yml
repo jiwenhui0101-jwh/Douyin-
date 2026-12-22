@@ -68,22 +68,22 @@ jobs:
           python3 ci/update_apktool_version.py build/decoded
           python3 release-patch/set_client_version.py build/decoded
 
-      - name: Patch floating island and inject direct-launch reset hook
+      - name: Patch floating island and inject exact room ID hook
         run: |
           python3 appearance-patch/patch_appearance_smali.py build/decoded
           python3 overlay-patch/patch_auto_open_douyin.py build/decoded
 
       - name: Rebuild and verify patched customer APK
         run: |
-          apktool b build/decoded -o build/Aibo-0.5.7-direct-douyin-launch-unsigned.apk
-          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging build/Aibo-0.5.7-direct-douyin-launch-unsigned.apk | grep -F "package: name='com.jiwenhui.audiencecounter' versionCode='16' versionName='0.5.7-direct-douyin-launch'"
-          echo "Adaptive overlay + direct Douyin launch Java, package visibility, listener reset hook and Apktool rebuild passed."
+          apktool b build/decoded -o build/Aibo-0.5.8-target-live-room-unsigned.apk
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging build/Aibo-0.5.8-target-live-room-unsigned.apk | grep -F "package: name='com.jiwenhui.audiencecounter' versionCode='17' versionName='0.5.8-target-live-room'"
+          echo "Adaptive overlay + exact live-room navigation Java, package visibility, listener reset hook and Apktool rebuild passed."
 
       - name: Upload decoded APK diagnostics
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: Aibo-0.5.7-decoded-diagnostics
+          name: Aibo-0.5.8-decoded-diagnostics
           path: |
             build/decoded/AndroidManifest.xml
             build/decoded/smali*/com/jiwenhui/audiencecounter/MainActivity$*.smali
