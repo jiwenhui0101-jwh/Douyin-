@@ -257,14 +257,26 @@ object LocalDouyinBridge {
      * Request immediate delivery for the short-lived Douyin IPC command channel.
      */
     private fun sendBridgeBroadcast(context: Context, intent: Intent) {
+        // The receiver lives inside Douyin's process. Give this short IPC message
+        // foreground delivery priority so it is less likely to wait while Douyin is
+        // backgrounded (the common single-window app-switching case).
+        intent.addFlags(Intent.FLAG_RECEIVER_FOREGROUND)
         if (Build.VERSION.SDK_INT >= 34) {
             val options = BroadcastOptions.makeBasic()
                 .setDeferralPolicy(BroadcastOptions.DEFERRAL_POLICY_NONE)
             context.sendBroadcast(intent, null, options.toBundle())
-            DiagnosticLog.add(context, "broadcast_policy", "deferral=none api=${Build.VERSION.SDK_INT}")
+            DiagnosticLog.add(
+                context,
+                "broadcast_policy",
+                "receiver_foreground=true deferral=none api=${Build.VERSION.SDK_INT}"
+            )
         } else {
             context.sendBroadcast(intent)
-            DiagnosticLog.add(context, "broadcast_policy", "deferral=platform_default api=${Build.VERSION.SDK_INT}")
+            DiagnosticLog.add(
+                context,
+                "broadcast_policy",
+                "receiver_foreground=true deferral=platform_default api=${Build.VERSION.SDK_INT}"
+            )
         }
     }
 
