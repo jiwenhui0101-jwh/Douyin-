@@ -1,4 +1,4 @@
-name: Build Aibo Xuxu Baobao Fan Query APK (0.2.13 0.2.10 Base + 0.2.8 UID)
+name: Build Aibo Xuxu Baobao Fan Query APK 0.2.14 - Background Bridge
 
 on:
   workflow_dispatch:
