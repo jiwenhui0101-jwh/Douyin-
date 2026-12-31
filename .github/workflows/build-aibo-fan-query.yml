@@ -3,7 +3,7 @@ name: Build Aibo Xuxu Baobao Fan Query APK 0.2.14 - Background Bridge
 on:
   workflow_dispatch:
   push:
-    branches: [main]
+    branches: [main, 'fix/fanclub-background-broadcast-0.2.14']
     paths:
       - 'fanclub-query/**'
       - '.github/workflows/build-aibo-fan-query.yml'
